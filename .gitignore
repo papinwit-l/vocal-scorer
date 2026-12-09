@@ -1,0 +1,65 @@
+# ─── App data (your takes, stems, results) ───────────────────────────
+data/
+
+# ─── Backend (Python) ────────────────────────────────────────────────
+# Separation model, downloaded on first run
+backend/models/
+backend/.venv/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Test audio: keep the folder, ignore large clips
+backend/tests/fixtures/*.mp3
+backend/tests/fixtures/*.wav
+backend/tests/fixtures/*.m4a
+!backend/tests/fixtures/.gitkeep
+
+# PyInstaller (phase 2 sidecar builds)
+build/
+*.spec.bak
+backend/dist/
+
+# ─── Frontend (Vite + React) ─────────────────────────────────────────
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ─── Tauri (v1.5+) ───────────────────────────────────────────────────
+src-tauri/target/
+src-tauri/gen/
+# Packaged Python sidecar (phase 2)
+src-tauri/binaries/
+
+# ─── Environment and secrets ─────────────────────────────────────────
+.env
+.env.*
+!.env.example
+
+# ─── Logs and temp ───────────────────────────────────────────────────
+*.log
+logs/
+tmp/
+*.tmp
+
+# ─── OS and editors ──────────────────────────────────────────────────
+Thumbs.db
+Desktop.ini
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
