@@ -87,7 +87,7 @@ Next.js's strengths (server rendering, SEO, API routes, Vercel hosting) aren't u
 | Pitch chart | Custom Canvas 2D | Piano-roll lanes + ~10k points + playhead at 60 fps |
 | Animation | Motion (formerly Framer Motion) | VU needle swing on first load |
 | Fonts | `@fontsource` packages (self-hosted) | Works offline |
-| Backend | Python 3.11/3.12 + FastAPI + Uvicorn | Audio libraries are Python-only |
+| Backend | Python 3.13 (via the Python install manager) + FastAPI + Uvicorn | Audio libraries are Python-only |
 | Separation | `audio-separator` + UVR-MDX-NET-Voc_FT (ONNX, ~67 MB) | Best quality/speed we tested; runs on CUDA |
 | Analysis | librosa (pYIN, chroma, beat tracking), NumPy | Proven in the first test run |
 | System | FFmpeg, NVIDIA driver + CUDA runtime for `onnxruntime-gpu` | |
