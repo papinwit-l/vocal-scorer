@@ -1,6 +1,6 @@
 # Vocal Scorer — Repo Structure
 
-Planned folder layout for the `vocal-scorer` repo. Matches scope v5 (Vite + React UI served by FastAPI, Tauri in v1.5).
+Planned folder layout for the `vocal-scorer` repo. Matches scope v7 (Vite + React UI served by FastAPI, Tauri in v1.5).
 
 ---
 
@@ -35,16 +35,18 @@ backend/
 │  ├─ settings.py            Paths (data dir, models dir), port, loads config.yaml
 │  ├─ api/
 │  │  ├─ jobs.py             POST/GET/PATCH/DELETE /api/jobs
+│  │  ├─ backings.py         Backing track maker + library: /api/backings
 │  │  ├─ audio.py            GET /api/jobs/{id}/audio/{kind} with range requests
-│  │  └─ system.py           GET /api/health: version, GPU or CPU, model ready
+│  │  └─ system.py           GET /api/health, /api/system/modes (available modes, time factors)
 │  ├─ jobs/
 │  │  ├─ schemas.py          Pydantic models: Job, Stage, Result (the API contract)
 │  │  ├─ store.py            Reads/writes data/jobs/<id>/ (status.json, result.json)
-│  │  └─ worker.py           Single background worker, queue, stage updates, cancel
+│  │  └─ worker.py           Single background worker for both job types (score, backing), queue, cancel
 │  └─ pipeline/
 │     ├─ run.py              Orchestrates the steps below, reports stages
 │     ├─ decode.py           FFmpeg: MP3/WAV/M4A → WAV 44.1 kHz, length checks
-│     ├─ separate.py         UVR-MDX-NET-Voc_FT via audio-separator (GPU/CPU)
+│     ├─ separate.py         Runs the models for an accuracy mode (config.yaml); one model loaded at a time
+│     ├─ backing.py          Backing maker: full-quality separation, WAV/MP3 export, key/tempo
 │     ├─ align.py            Backing offset, match, key shift, drift, report
 │     ├─ music.py            Tuning, key, chroma, beats + confidence, bass/lead pitch
 │     ├─ pitch.py            pYIN tracking on the vocal
@@ -84,16 +86,19 @@ frontend/
    ├─ routes/
    │  ├─ HomePage.tsx        Upload + history
    │  ├─ TakePage.tsx        Shows processing or results depending on job status
+   │  ├─ BackingsPage.tsx    Backing track maker + library
    │  └─ ComparePage.tsx     (v1.1)
    ├─ features/
    │  ├─ upload/             DropZone, BackingSlot, VoiceTypePicker
-   │  ├─ processing/         StageList, ElapsedTimer
+   │  ├─ processing/         StageList, ElapsedTimer (shared by scoring and backing jobs)
+   │  ├─ modes/              ModePicker with time estimates
    │  ├─ score/              VuMeter, CategoryList, TimingToggle, total.ts (client-side total)
    │  ├─ pitch-chart/        PitchChart, draw.ts (canvas), scales.ts, usePlayhead.ts
    │  ├─ player/             Player (wavesurfer.js), StemSwitch, playerStore.ts (Zustand)
    │  ├─ moments/            MomentList, SectionStrip
    │  ├─ insights/           Tips, BackingReport
-   │  └─ history/            TakeList, ScoreSparkline
+   │  ├─ history/            TakeList, ScoreSparkline
+   │  └─ backing-maker/      SongDropZone, BackingLibrary, BackingPicker (used by upload)
    ├─ lib/
    │  ├─ api.ts              The only file that calls the backend
    │  ├─ api-types.ts        Generated from the backend's OpenAPI schema
@@ -141,7 +146,15 @@ data/
       ├─ vocals.mp3          Separated voice (playback)
       ├─ instrumental.mp3    Separated music (playback)
       ├─ status.json         Stage, progress, errors, timestamps
-      └─ result.json         Scores, metrics, chart data, moments, tips
+      └─ result.json         Scores, metrics, chart data, moments, tips, mode used
+└─ backings/
+   └─ 2026-12-29_1030_c3d4/  Backing id = date + short hash
+      ├─ original.mp3        The song as uploaded
+      ├─ instrumental.wav    24-bit, original sample rate (for your recording program)
+      ├─ instrumental.mp3    320 kbps (for playback / quick download)
+      ├─ vocal.wav           Original singer's vocal (for future reference scoring)
+      ├─ status.json
+      └─ meta.json           Name, length, key, tempo, model used
 ```
 
 Working WAV files are made in a temp folder during processing and deleted afterwards.
@@ -169,10 +182,11 @@ scripts/
 | Milestone | Folders |
 |---|---|
 | M0 Setup | top level, `scripts/`, `backend/app/main.py`, `frontend/` scaffold |
-| M1 Backend | `backend/app/pipeline/`, `jobs/`, `api/`, `config.yaml`, `score.py`, `tests/` |
-| M2 UI shell + results | `frontend/src/styles/`, `ui/`, `lib/`, `routes/`, `features/upload`, `processing`, `score`, `moments`, `insights` |
+| M1 Backend | `backend/app/pipeline/` (incl. modes), `jobs/`, `api/`, `config.yaml`, `score.py`, `tests/` |
+| M2 UI shell + results | `frontend/src/styles/`, `ui/`, `lib/`, `routes/`, `features/upload`, `modes`, `processing`, `score`, `moments`, `insights` |
 | M3 Chart + player | `features/pitch-chart/`, `features/player/` |
 | M4 History | `features/history/`, `data/settings.json` handling |
+| M4b Backing maker | `pipeline/backing.py`, `api/backings.py`, `routes/BackingsPage.tsx`, `features/backing-maker/`, `data/backings/` |
 | M5 Polish | `start.bat`, `dev.bat`, `README.md`, error states across features |
 | v1.5 Tauri | `src-tauri/`, `lib/api.ts` |
 

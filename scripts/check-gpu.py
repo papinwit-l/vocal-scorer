@@ -4,6 +4,9 @@ Usage (from the repo root, with the backend venv active):
     python scripts/check-gpu.py                            # environment check only
     python scripts/check-gpu.py path/to/take.mp3           # also time a real separation
     python scripts/check-gpu.py take.mp3 --out some/folder # choose where stems are saved
+    python scripts/check-gpu.py take.mp3 --model <file>    # try another separation model
+    python scripts/check-gpu.py take.mp3 --model <roformer>.ckpt --overlap 2 --autocast   # faster Roformer
+    audio-separator --list_models                          # see available model files
 
 By default the stems go to data/check-gpu/<date-time>/ (git-ignored).
 """
@@ -25,8 +28,30 @@ problems = []
 
 parser = argparse.ArgumentParser(description="Check GPU separation and time it.")
 parser.add_argument("file", nargs="?", help="Audio file to separate (MP3/WAV/M4A)")
-parser.add_argument("--out", help="Folder for the separated stems (default: data/check-gpu/<date-time>/)")
+parser.add_argument("--out", help="Folder for the separated stems (default: data/check-gpu/<date-time>_<model>/)")
+parser.add_argument("--model", default=MODEL, help=f"Separation model filename (default: {MODEL})")
+parser.add_argument("--overlap", type=int, default=None,
+                    help="Roformer/MDXC chunk overlap (default: the model's own setting). Lower = faster; 2-4 is usually enough")
+parser.add_argument("--autocast", action="store_true",
+                    help="Use half precision on the GPU (faster on RTX cards)")
 args = parser.parse_args()
+
+
+def _audio_seconds(path):
+    try:
+        import soundfile as sf
+
+        return sf.info(str(path)).duration
+    except Exception:  # noqa: BLE001
+        try:
+            import librosa
+
+            return librosa.get_duration(path=str(path))
+        except Exception:  # noqa: BLE001
+            return 0.0
+
+
+torch_ok = False
 
 
 def line(tag, msg):
@@ -57,6 +82,7 @@ try:
 
     line(OK, f"torch {torch.__version__}, built for CUDA {torch.version.cuda}")
     if torch.cuda.is_available():
+        torch_ok = True
         line(OK, f"CUDA available: {torch.cuda.get_device_name(0)}")
         line(OK, f"cuDNN {torch.backends.cudnn.version()}")
     else:
@@ -121,22 +147,43 @@ if args.file:
     else:
         from audio_separator.separator import Separator
 
-        out_dir = Path(args.out) if args.out else DEFAULT_OUT_ROOT / datetime.now().strftime("%Y-%m-%d_%H%M%S")
+        tag = f"{Path(args.model).stem[:40]}{'_ov' + str(args.overlap) if args.overlap else ''}{'_ac' if args.autocast else ''}"
+        out_dir = Path(args.out) if args.out else DEFAULT_OUT_ROOT / f"{datetime.now():%Y-%m-%d_%H%M%S}_{tag}"
         out_dir = out_dir.resolve()
         out_dir.mkdir(parents=True, exist_ok=True)
-        sep = Separator(model_file_dir=str(MODELS_DIR), output_dir=str(out_dir), output_format="WAV")
+        sep = Separator(
+            model_file_dir=str(MODELS_DIR),
+            output_dir=str(out_dir),
+            output_format="WAV",
+            use_autocast=args.autocast,
+            mdxc_params={"segment_size": 256, "override_model_segment_size": False,
+                         "batch_size": None, "overlap": args.overlap, "pitch_shift": 0},
+        )
         t0 = time.perf_counter()
-        sep.load_model(MODEL)
+        print(f"     Model: {args.model} | overlap {args.overlap or 'model default'} | autocast {'on' if args.autocast else 'off'}")
+        sep.load_model(args.model)
         t1 = time.perf_counter()
         files = sep.separate(str(src))
         t2 = time.perf_counter()
         sep_s = t2 - t1
-        line(OK if sep_s < 60 else WARN, f"Model load {t1 - t0:.1f} s, separation {sep_s:.1f} s")
+        is_small_onnx = args.model.endswith(".onnx")
+        line(OK if (sep_s < 60 or not is_small_onnx) else WARN,
+             f"Model load {t1 - t0:.1f} s, separation {sep_s:.1f} s "
+             f"({sep_s / max(1e-6, _audio_seconds(src)):.2f}x song length)")
         print(f"     Output: {out_dir}")
         for f in files:
             print(f"       {f}")
-        if sep_s >= 60:
-            print("     Over 60 s usually means it ran on the CPU. Check the FAIL lines above.")
+        if is_small_onnx and sep_s >= 60:
+            print("     Over 60 s for an ONNX (MDX) model usually means it ran on the CPU. Check the FAIL lines above.")
+        if not is_small_onnx and torch_ok:
+            try:
+                peak = torch.cuda.max_memory_allocated() / 2**30
+                total = torch.cuda.get_device_properties(0).total_memory / 2**30
+                print(f"     Peak GPU memory used by PyTorch: {peak:.1f} of {total:.1f} GB")
+                if peak > total * 0.8:
+                    print("     Close to the limit: other apps' GPU use can push it into slow shared memory.")
+            except Exception:  # noqa: BLE001
+                pass
 
 print("\n== Result ==")
 if problems:
