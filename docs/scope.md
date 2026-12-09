@@ -3,7 +3,7 @@
 A local app that scores a singing recording (voice mixed with music) and shows where to improve.
 Runs entirely on your own PC: Python does the audio work, a React web UI (Vite) shows the results. Later it gets wrapped as a desktop app with Tauri.
 
-Status: v5 — scope confirmed 2026-12-10 · Target: single user, local only · UI language: English
+Status: v7 — accuracy modes + backing track maker added 2026-12-10 · Target: single user, local only · UI language: English
 
 ---
 
@@ -15,6 +15,8 @@ Drop in a recording (MP3, WAV or M4A) of you singing over a backing track, optio
 - A pitch chart of your voice against the song's notes, synced to playback
 - A list of specific moments to work on, each clickable to jump there and listen
 - A history of past takes so you can see if you're improving
+- A choice of **accuracy mode** (Fast / Medium / Slow / Very slow) trading speed for accuracy
+- A **backing track maker**: turn an original song into a high-quality instrumental to record over in your own recording program
 
 ### Non-goals (for v1)
 
@@ -87,8 +89,8 @@ Next.js's strengths (server rendering, SEO, API routes, Vercel hosting) aren't u
 | Pitch chart | Custom Canvas 2D | Piano-roll lanes + ~10k points + playhead at 60 fps |
 | Animation | Motion (formerly Framer Motion) | VU needle swing on first load |
 | Fonts | `@fontsource` packages (self-hosted) | Works offline |
-| Backend | Python 3.11/3.12 + FastAPI + Uvicorn | Audio libraries are Python-only |
-| Separation | `audio-separator` + UVR-MDX-NET-Voc_FT (ONNX, ~67 MB) | Best quality/speed we tested; runs on CUDA |
+| Backend | Python 3.13 (via the Python install manager) + FastAPI + Uvicorn | Audio libraries are Python-only |
+| Separation | `audio-separator` with two Roformer models: MelBand Roformer (Kim) for vocals, BS-Roformer ep_317 for the instrumental | Chosen by listening test on your PC, see §5.7 |
 | Analysis | librosa (pYIN, chroma, beat tracking), NumPy | Proven in the first test run |
 | System | FFmpeg, NVIDIA driver + CUDA runtime for `onnxruntime-gpu` | |
 | Desktop shell (v1.5+) | Tauri 2 + Python backend as a sidecar | Native window, light app; see §4.1 |
@@ -105,7 +107,7 @@ vocal-scorer/
   README.md
 ```
 
-**Expected speed on your PC (3.5-min song):** separation ~15–30 s on GPU (4.5 min on CPU fallback), analysis ~20–40 s.
+**Measured speed on your PC (3.5-min song, RTX 3060):** separation from ~22 s (Fast) to ~6 min (Very slow), default Slow ~3 min; ~36 s with a backing track (see §5.8). Backing maker ~5 min per song; analysis ~20–40 s. First-time model downloads: ~1.5 GB.
 
 ### 4.1 Desktop app path (Tauri)
 
@@ -161,7 +163,9 @@ There are two paths. Both use the same vocal separation and scoring; the backing
 
 1. **Decode** — FFmpeg converts MP3 / WAV / M4A to WAV 44.1 kHz stereo. Reject files under 10 s or over 15 min with a clear message.
 2. **Align** *(backing only — see 5.3)*.
-3. **Separate** — UVR-MDX-NET-Voc_FT splits the recording into `vocals.wav` and `instrumental.wav` (GPU if available).
+3. **Separate** — two passes, one specialist model per stem (§5.7):
+   - **Vocals:** MelBand Roformer (Kim) → `vocals.wav`
+   - **Instrumental:** BS-Roformer ep_317 (autocast) → `instrumental.wav`. **Skipped when a valid backing track is given**; the backing is used instead
 4. **Analyze the music** — from the aligned backing if valid, else from the separated instrumental:
    - tuning offset vs A440 (cents)
    - key (Krumhansl profile on mean chroma)
@@ -199,7 +203,7 @@ Goal: make the backing line up with the music inside the recording, and catch up
 | Removing bass bleed | Guess by pitch range | Checked against the actual bass/lead notes |
 | Timing confidence | Usually Low–Medium | Medium–High |
 | Player | Mix / Voice / Music (separated) | Adds Backing (original) |
-| Processing time | — | +5–10 s for alignment and analysis |
+| Processing time (Slow mode) | ~3 min separation (two models) | ~36 s separation (vocal model only) + 5–10 s alignment |
 
 ### 5.5 Not in v1: subtracting the backing to get the voice
 
@@ -216,6 +220,88 @@ Subtracting the aligned backing from the recording only works when the recording
 | `tracking_pitch` | ✓ | ✓ |
 | `scoring` | ✓ | ✓ |
 | `done` / `failed` | ✓ | ✓ |
+
+### 5.7 Separation models (benchmarked 2026-12-10)
+
+Tested on the baseline take (3 min 31 s, MP3) on your RTX 3060 (driver 591.74, PyTorch 2.14.1+cu130, ONNX Runtime GPU 1.32, audio-separator 0.49.1). Quality is by ear, relative to the best result.
+
+| Model | Settings | Separation | Instrumental | Vocals |
+|---|---|---|---|---|
+| UVR-MDX-NET-Voc_FT (ONNX) | default | 22 s | Lots of voice left | OK |
+| BS-Roformer ep_317 | default (fp32) | 305 s | **Best** | Very good |
+| **BS-Roformer ep_317** | **autocast** | **137 s** | **~10–15% below best** | Very good |
+| BS-Roformer ep_317 | overlap 2 | 148 s | Clearly worse | Slightly worse |
+| BS-Roformer ep_317 | overlap 2 + autocast | 77 s | 35–50% worse | 10–20% worse |
+| **MelBand Roformer (Kim) vocals** | default | **36 s** | "Other" stem weaker | **Best (3–5% above ep_317)** |
+
+**Findings**
+- Lowering overlap is what hurts quality; autocast (half precision) halves the time with little loss.
+- Peak GPU memory is ~1.6 GB, so other apps on the GPU aren't a constraint.
+- Vocal specialist and instrumental specialist each win their own stem, so v1 uses both.
+
+**Decision:** vocal specialist and instrumental specialist, combined into four accuracy modes (§5.8). Full-quality BS-Roformer ep_317 is reserved for the backing track maker (§5.9).
+
+To try later: autocast on the vocal model; a karaoke model to split lead from backing vocals; a de-reverb pass before pitch tracking.
+
+### 5.8 Accuracy modes
+
+Chosen per take on the upload screen. Higher modes only improve the **music analysis** (tuning, key, chords, beat); the vocal stem is the same from Medium up.
+
+| Mode | Vocals | Music analysis from | Time (3.5-min song) | With a backing track |
+|---|---|---|---|---|
+| **Fast** — lower accuracy | UVR-MDX-NET-Voc_FT | MDX instrumental (leaky) | ~22 s | ~22 s |
+| **Medium** — good accuracy | MelBand Roformer (Kim) | Kim's "other" stem | ~36 s | ~36 s |
+| **Slow** — high accuracy *(default)* | MelBand Roformer (Kim) | BS-Roformer ep_317 + autocast | ~3 min | same as Medium (~36 s) |
+| **Very slow** — best accuracy | MelBand Roformer (Kim) | BS-Roformer ep_317, full quality | ~6 min | same as Medium (~36 s) |
+
+- **UI:** the picker shows each mode with a time estimate from the song's length (e.g. "Slow · ~3 min"). When a backing track is attached, Slow and Very slow show "same as Medium with a backing track" and the job runs the Medium path.
+- **No CUDA GPU:** only Fast is offered (Roformer on CPU would take tens of minutes).
+- **Always:** the track's tuning is estimated from moments where the vocal stem is silent (intro, breaks, gaps), which reduces the effect of leftover voice in lower modes.
+- **Validation (M1):** score the baseline take in all four modes. If Slow and Very slow differ by less than ~1 point, Very slow may be dropped from scoring and kept only for the backing maker.
+- The mode used is stored in `result.json` and shown on the results page, so scores from different modes aren't compared blindly.
+
+**`config.yaml`**
+
+```yaml
+modes:
+  default: slow
+  fast:
+    vocals:       { model: UVR-MDX-NET-Voc_FT.onnx }
+    instrumental: from_vocals_model        # the model's second stem
+  medium:
+    vocals:       { model: vocals_mel_band_roformer.ckpt }
+    instrumental: from_vocals_model
+  slow:
+    vocals:       { model: vocals_mel_band_roformer.ckpt }
+    instrumental: { model: model_bs_roformer_ep_317_sdr_12.9755.ckpt, autocast: true }
+  very_slow:
+    vocals:       { model: vocals_mel_band_roformer.ckpt }
+    instrumental: { model: model_bs_roformer_ep_317_sdr_12.9755.ckpt, autocast: false }
+backing_replaces_instrumental: true        # with a backing track, skip the instrumental pass
+
+backing_maker:
+  model: model_bs_roformer_ep_317_sdr_12.9755.ckpt
+  autocast: false                          # full quality
+  overlap: null                            # model default
+  keep_original_vocal: true
+  formats: [wav, mp3]
+```
+
+### 5.9 Backing track maker
+
+Turns an original song into an instrumental you can sing over in your own recording program (or upload later as the backing track when scoring).
+
+1. **Upload** the original song (MP3 / WAV / M4A).
+2. **Separate** with BS-Roformer ep_317 at full quality (~305 s for a 3.5-min song; best instrumental in §5.7).
+3. **Save** to the backing library:
+   - **Instrumental** as WAV (original sample rate, 24-bit) and MP3 (320 kbps)
+   - **Original vocal** stem, kept for a future "score against the original melody" feature
+   - Song name, length, detected key and tempo
+4. **Use it:**
+   - Download WAV/MP3 for your recording program
+   - Pick it from the library as the backing track when scoring a take (no re-upload; triggers the fast, accurate backing path)
+
+**Later options:** keep backing vocals (karaoke model removes only the lead singer); change key ±semitones; try dedicated instrumental models or an average of two models for even cleaner results.
 
 ---
 
@@ -251,12 +337,18 @@ Weights and thresholds live in one config file so they're easy to tune later.
 
 | Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/api/jobs` | Upload multipart: `recording` (required), `backing` (optional), `voice_type` (`auto`/`low`/`high`) → `{ id }` |
+| `POST` | `/api/jobs` | Upload multipart: `recording` (required), `backing` file **or** `backing_id` from the library (optional), `mode` (`fast`/`medium`/`slow`/`very_slow`), `voice_type` (`auto`/`low`/`high`) → `{ id }` |
 | `GET` | `/api/jobs` | List past jobs (id, name, date, status, score) |
 | `GET` | `/api/jobs/{id}` | Status + stage + elapsed; full result when done |
 | `GET` | `/api/jobs/{id}/audio/{kind}` | `original` / `vocals` / `instrumental` / `backing` (supports range requests for seeking) |
 | `PATCH` | `/api/jobs/{id}` | Rename a take |
 | `DELETE` | `/api/jobs/{id}` | Delete take and its files |
+| `POST` | `/api/backings` | Upload an original song → backing-maker job `{ id }` |
+| `GET` | `/api/backings` | Backing library: name, length, key, tempo, status |
+| `GET` | `/api/backings/{id}` | Status + stage; details when done |
+| `GET` | `/api/backings/{id}/audio/{kind}` | `instrumental` / `vocal` / `original`, `?format=wav\|mp3`, `?download=1` |
+| `PATCH` / `DELETE` | `/api/backings/{id}` | Rename / delete |
+| `GET` | `/api/system/modes` | Available modes for this PC (GPU or not) and time factors for estimates |
 
 **Job stages:** `queued → converting → (aligning) → separating → analyzing_music → tracking_pitch → scoring → done | failed` (see §5.6)
 
@@ -292,6 +384,8 @@ Weights and thresholds live in one config file so they're easy to tune later.
 1. **Home / history**
    - Drop zone for the recording (MP3/WAV/M4A), plus an optional second slot for the backing track
    - Voice type: Auto / Low / High
+   - Accuracy mode: Fast / Medium / Slow / Very slow, with time estimates
+   - Backing track: upload a file **or** pick one from the backing library
    - List of past takes: name, date, total score, mini sparkline of score over time
 2. **Processing**
    - Stage checklist with live elapsed time; cancel button
@@ -304,7 +398,11 @@ Weights and thresholds live in one config file so they're easy to tune later.
    - Problem moments list → click jumps the player to 1 s before the moment
    - Section strip: song timeline colored by accuracy per 30 s
    - Coaching tips: what went well / what to work on
-4. **Compare (v1.1)** — two takes side by side, score deltas
+4. **Backing track maker**
+   - Drop zone for the original song; processing view (same stage checklist)
+   - Library list: name, length, key, tempo; play, download WAV/MP3, rename, delete
+   - "Use for scoring" shortcut that opens the upload screen with this backing selected
+5. **Compare (v1.1)** — two takes side by side, score deltas
 
 ### Design direction: "Control room" (confirmed)
 
@@ -323,14 +421,15 @@ Alternatives considered: *Spectrogram night* (magma colormap throughout; strikin
 
 ## 9. Milestones
 
-Dates and day-by-day tasks: see `vocal-scorer-schedule.md` (v1 target Tue 5 Jan 2027, v1.5 Wed 6 Jan 2027).
+Dates and day-by-day tasks: see `vocal-scorer-schedule.md` (v1 target Thu 7 Jan 2027, v1.5 Fri 8 Jan 2027).
 
 | # | Deliverable | Est. |
 |---|---|---|
-| M1 | Backend: pipeline refactored from test script, job API, CLI fallback (`python score.py song.mp3`) | 1–2 days |
+| M1 | Backend: pipeline with accuracy modes, job API, CLI (`python score.py song.mp3 --mode slow`), four-mode validation on the baseline take | 2 days |
 | M2 | Frontend: upload, processing, results with score + categories + moments | 2–3 days |
 | M3 | Pitch chart with synced playback + stem switching | 2–3 days |
 | M4 | History + score trend, rename/delete | 1 day |
+| M4b | Backing track maker: job type, library, downloads, pick-as-backing in upload | 2 days |
 | M5 | Polish: errors, empty states, reduced motion, `start.bat` / `dev.bat`, setup script, README | 1 day |
 | v1.5 | Tauri wrap in dev mode: native window, Explorer drag-and-drop, notifications | ~1 day |
 | v1.1 | Compare two takes; settings page (voice type, weights) | later |
@@ -346,6 +445,7 @@ Dates and day-by-day tasks: see `vocal-scorer-schedule.md` (v1 target Tue 5 Jan 
 | Notes ~50 c off are ambiguous (which note was intended?) | Mislabelled problem notes | Label as "between B and C" when 40–50 c |
 | Detuned karaoke tracks | Singer looks flat | Score against track tuning; report the offset clearly |
 | Score doesn't "feel" right | Low trust | Thresholds in config; calibrate with more of your takes |
+| Roformer models are large (639 MB + 913 MB) | Slow first run | Download once on setup with a progress message; models kept in `backend/models/` |
 | Large WAV stems (~35 MB each) | Disk use | Store stems as 192 kbps MP3 for playback; delete option |
 | PyInstaller bundle with CUDA is huge / fragile (phase 2) | Hard to package the desktop app | Keep v1/v1.5 on the local Python env; package only in phase 2; CPU-only build as a fallback |
 
@@ -363,6 +463,9 @@ Dates and day-by-day tasks: see `vocal-scorer-schedule.md` (v1 target Tue 5 Jan 
 | Design | "Control room" direction (confirmed for now) |
 | Frontend stack | Vite + React + TypeScript + Tailwind, served by FastAPI (not Next.js) |
 | Desktop app | Tauri: dev-mode wrap in v1.5, packaged installer in phase 2 |
+| Accuracy modes | Fast (MDX) / Medium (Kim) / Slow (Kim + ep_317 autocast, default) / Very slow (Kim + ep_317 full); backing track makes Slow/Very slow = Medium |
+| Backing track maker | In v1: BS-Roformer ep_317 full quality, WAV + MP3, original vocal kept for future reference scoring |
+| Separation | Two specialist models: MelBand Roformer (Kim) for vocals, BS-Roformer ep_317 + autocast for instrumental; instrumental pass skipped with a backing track (§5.7) |
 | Repo | One repo: `/backend`, `/frontend`, `/src-tauri` (v1.5), `start.bat` to run |
 
 ## 12. Phase 2 (later)
@@ -371,3 +474,5 @@ Dates and day-by-day tasks: see `vocal-scorer-schedule.md` (v1 target Tue 5 Jan 
 - Packaged desktop app: Tauri installer with the Python backend as a sidecar
 - Thai UI
 - Compare takes side by side
+- Score against the original melody, using the original vocal saved by the backing maker
+- Backing maker options: keep backing vocals, change key
