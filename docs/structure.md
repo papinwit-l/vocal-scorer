@@ -28,13 +28,14 @@ vocal-scorer/
 backend/
 ├─ requirements.txt          FastAPI, uvicorn, librosa, numpy, audio-separator[gpu], pyyaml
 ├─ requirements-cpu.txt      Same with audio-separator[cpu] (fallback)
+├─ requirements-dev.txt      pytest, httpx
 ├─ config.yaml               Scoring weights, thresholds, pitch settings (tunable without code changes)
 ├─ score.py                  CLI: python score.py song.mp3 [--backing bt.mp3] [--voice auto|low|high]
 ├─ app/
 │  ├─ main.py                Creates FastAPI app, includes routers, serves frontend/dist at /
 │  ├─ settings.py            Paths (data dir, models dir), port, loads config.yaml
 │  ├─ api/
-│  │  ├─ jobs.py             POST/GET/PATCH/DELETE /api/jobs
+│  │  ├─ jobs.py             POST/GET/PATCH/DELETE /api/jobs, POST /api/jobs/{id}/cancel
 │  │  ├─ backings.py         Backing track maker + library: /api/backings
 │  │  ├─ audio.py            GET /api/jobs/{id}/audio/{kind} with range requests
 │  │  └─ system.py           GET /api/health, /api/system/modes (available modes, time factors)
@@ -44,12 +45,13 @@ backend/
 │  │  └─ worker.py           Single background worker for both job types (score, backing), queue, cancel
 │  └─ pipeline/
 │     ├─ run.py              Orchestrates the steps below, reports stages
+│     ├─ core.py             Shared types (Stems, PitchTrack, Music, Note), PipelineError
 │     ├─ decode.py           FFmpeg: MP3/WAV/M4A → WAV 44.1 kHz, length checks
 │     ├─ separate.py         Runs the models for an accuracy mode (config.yaml); one model loaded at a time
 │     ├─ backing.py          Backing maker: full-quality separation, WAV/MP3 export, key/tempo
-│     ├─ align.py            Backing offset, match, key shift, drift, report
+│     ├─ align.py            Backing offset, match score, drift, key shift, report
 │     ├─ music.py            Tuning, key, chroma, beats + confidence, bass/lead pitch
-│     ├─ pitch.py            pYIN tracking on the vocal
+│     ├─ pitch.py            pYIN tracking + YIN refinement on the vocal
 │     ├─ clean.py            Confidence/loudness gate, voice type, bleed removal
 │     ├─ notes.py            Note segmentation and per-note measurements
 │     ├─ scoring.py          Category scores, totals with/without timing
@@ -57,9 +59,10 @@ backend/
 │     └─ export.py           Chart data downsampling, stems → MP3 for playback
 ├─ models/                   Separation model, downloaded on first run (git-ignored)
 └─ tests/
-   ├─ test_notes.py          Synthetic tones with known cents offsets
+   ├─ test_notes.py          Synthetic tones: cents offsets, tuning, vibrato, leaps vs bleed
    ├─ test_scoring.py        Score mapping, weights, timing toggle math
-   ├─ test_align.py          Known offset / key shift on generated audio
+   ├─ test_align.py          Known offsets, wrong backing rejected, key shift on generated audio
+   ├─ test_api.py            Job API with a fake pipeline: stages, ranges, cancel, delete, restart recovery
    ├─ test_baseline.py       Regression: baseline take scores ~65 (±3)
    └─ fixtures/              Short test clips (large files git-ignored)
 ```

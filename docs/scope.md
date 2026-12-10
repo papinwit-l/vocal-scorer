@@ -3,7 +3,7 @@
 A local app that scores a singing recording (voice mixed with music) and shows where to improve.
 Runs entirely on your own PC: Python does the audio work, a React web UI (Vite) shows the results. Later it gets wrapped as a desktop app with Tauri.
 
-Status: v7 — accuracy modes + backing track maker added 2026-12-10 · Target: single user, local only · UI language: English
+Status: v8 — three accuracy modes, Medium default (2026-12-10) · Target: single user, local only · UI language: English
 
 ---
 
@@ -15,7 +15,7 @@ Drop in a recording (MP3, WAV or M4A) of you singing over a backing track, optio
 - A pitch chart of your voice against the song's notes, synced to playback
 - A list of specific moments to work on, each clickable to jump there and listen
 - A history of past takes so you can see if you're improving
-- A choice of **accuracy mode** (Fast / Medium / Slow / Very slow) trading speed for accuracy
+- A choice of **accuracy mode** (Fast / Medium / Slow) trading speed for accuracy
 - A **backing track maker**: turn an original song into a high-quality instrumental to record over in your own recording program
 
 ### Non-goals (for v1)
@@ -107,7 +107,7 @@ vocal-scorer/
   README.md
 ```
 
-**Measured speed on your PC (3.5-min song, RTX 3060):** separation from ~22 s (Fast) to ~6 min (Very slow), default Slow ~3 min; ~36 s with a backing track (see §5.8). Backing maker ~5 min per song; analysis ~20–40 s. First-time model downloads: ~1.5 GB.
+**Measured speed on your PC (3.5-min song, RTX 3060):** separation ~25 s (Fast), ~45 s (Medium, default) or ~3.5 min (Slow); Slow runs as Medium with a backing track (see §5.8). Backing maker ~5 min per song; analysis ~20–40 s. First-time model downloads: ~1.5 GB.
 
 ### 4.1 Desktop app path (Tauri)
 
@@ -245,26 +245,26 @@ To try later: autocast on the vocal model; a karaoke model to split lead from ba
 
 ### 5.8 Accuracy modes
 
-Chosen per take on the upload screen. Higher modes only improve the **music analysis** (tuning, key, chords, beat); the vocal stem is the same from Medium up.
+Chosen per take on the upload screen. Slow only improves the **music analysis** (tuning, key, beat); the vocal stem is the same for Medium and Slow.
 
-| Mode | Vocals | Music analysis from | Time (3.5-min song) | With a backing track |
+| Mode | Vocals | Music analysis from | Time (3.5-min song, RTX 3060) | With a backing track |
 |---|---|---|---|---|
-| **Fast** — lower accuracy | UVR-MDX-NET-Voc_FT | MDX instrumental (leaky) | ~22 s | ~22 s |
-| **Medium** — good accuracy | MelBand Roformer (Kim) | Kim's "other" stem | ~36 s | ~36 s |
-| **Slow** — high accuracy *(default)* | MelBand Roformer (Kim) | BS-Roformer ep_317 + autocast | ~3 min | same as Medium (~36 s) |
-| **Very slow** — best accuracy | MelBand Roformer (Kim) | BS-Roformer ep_317, full quality | ~6 min | same as Medium (~36 s) |
+| **Fast**, lower accuracy | UVR-MDX-NET-Voc_FT | MDX instrumental (leaky) | ~25 s | ~25 s |
+| **Medium**, good accuracy *(default)* | MelBand Roformer (Kim) | Kim's "other" stem | ~45 s | ~45 s |
+| **Slow**, high accuracy | MelBand Roformer (Kim) | BS-Roformer ep_317 + autocast | ~3.5 min | same as Medium |
 
-- **UI:** the picker shows each mode with a time estimate from the song's length (e.g. "Slow · ~3 min"). When a backing track is attached, Slow and Very slow show "same as Medium with a backing track" and the job runs the Medium path.
-- **No CUDA GPU:** only Fast is offered (Roformer on CPU would take tens of minutes).
-- **Always:** the track's tuning is estimated from moments where the vocal stem is silent (intro, breaks, gaps), which reduces the effect of leftover voice in lower modes.
-- **Validation (M1):** score the baseline take in all four modes. If Slow and Very slow differ by less than ~1 point, Very slow may be dropped from scoring and kept only for the backing maker.
+- **Why Medium is the default:** on the baseline take, Medium, Slow and the dropped Very slow mode gave **identical** scores (60.1); Slow costs ~4× the time. Fast is slightly flattering because its instrumental still contains voice (docs/scoring.md).
+- **Very slow** (Kim + ep_317 full quality) was **dropped** as a scoring mode on 2026-12-10. Full-quality ep_317 is used by the backing track maker (§5.9).
+- **UI:** the picker shows each mode with a time estimate from the song's length (e.g. "Slow · ~3.5 min"). With a backing track attached, Slow shows "same as Medium with a backing track" and the job runs the Medium path.
+- **No CUDA GPU:** only Fast is offered.
+- **Always:** the track's tuning is estimated from moments where the vocal stem is silent; the key is chosen from music fit + melody fit.
 - The mode used is stored in `result.json` and shown on the results page, so scores from different modes aren't compared blindly.
 
 **`config.yaml`**
 
 ```yaml
 modes:
-  default: slow
+  default: medium
   fast:
     vocals:       { model: UVR-MDX-NET-Voc_FT.onnx }
     instrumental: from_vocals_model        # the model's second stem
@@ -274,10 +274,7 @@ modes:
   slow:
     vocals:       { model: vocals_mel_band_roformer.ckpt }
     instrumental: { model: model_bs_roformer_ep_317_sdr_12.9755.ckpt, autocast: true }
-  very_slow:
-    vocals:       { model: vocals_mel_band_roformer.ckpt }
-    instrumental: { model: model_bs_roformer_ep_317_sdr_12.9755.ckpt, autocast: false }
-backing_replaces_instrumental: true        # with a backing track, skip the instrumental pass
+backing_replaces_instrumental: true        # with a backing track, Slow runs the Medium path
 
 backing_maker:
   model: model_bs_roformer_ep_317_sdr_12.9755.ckpt
@@ -337,20 +334,23 @@ Weights and thresholds live in one config file so they're easy to tune later.
 
 | Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/api/jobs` | Upload multipart: `recording` (required), `backing` file **or** `backing_id` from the library (optional), `mode` (`fast`/`medium`/`slow`/`very_slow`), `voice_type` (`auto`/`low`/`high`) → `{ id }` |
+| `POST` | `/api/jobs` | Upload multipart: `recording` (required), `backing` file (optional; `backing_id` from the library comes with M4b), `mode` (`fast`/`medium`/`slow`, default from config), `voice_type` (`auto`/`low`/`high`), `name` (optional) → `201 { id }`. 415 for unsupported files, 413 over 300 MB |
 | `GET` | `/api/jobs` | List past jobs (id, name, date, status, score) |
-| `GET` | `/api/jobs/{id}` | Status + stage + elapsed; full result when done |
-| `GET` | `/api/jobs/{id}/audio/{kind}` | `original` / `vocals` / `instrumental` / `backing` (supports range requests for seeking) |
+| `GET` | `/api/jobs/{id}` | Status, stage + detail, stage events with times, elapsed, queue position, available audio; full `result` when done |
+| `GET` | `/api/jobs/{id}/audio/{kind}` | `original` / `vocals` / `instrumental` / `backing` (aligned to the recording); range requests for seeking; `?download=true` for a file download |
 | `PATCH` | `/api/jobs/{id}` | Rename a take |
-| `DELETE` | `/api/jobs/{id}` | Delete take and its files |
+| `POST` | `/api/jobs/{id}/cancel` | Cancel a queued take now, or a running one at its next stage |
+| `DELETE` | `/api/jobs/{id}` | Delete take and its files (409 while running: cancel first) |
 | `POST` | `/api/backings` | Upload an original song → backing-maker job `{ id }` |
 | `GET` | `/api/backings` | Backing library: name, length, key, tempo, status |
 | `GET` | `/api/backings/{id}` | Status + stage; details when done |
 | `GET` | `/api/backings/{id}/audio/{kind}` | `instrumental` / `vocal` / `original`, `?format=wav\|mp3`, `?download=1` |
 | `PATCH` / `DELETE` | `/api/backings/{id}` | Rename / delete |
-| `GET` | `/api/system/modes` | Available modes for this PC (GPU or not) and time factors for estimates |
+| `GET` | `/api/system/modes` | Modes for this PC (GPU or CPU), default mode, labels, and seconds of processing per second of audio for estimates (`null` when a mode isn't available) |
 
-**Job stages:** `queued → converting → (aligning) → separating → analyzing_music → tracking_pitch → scoring → done | failed` (see §5.6)
+**Job stages:** `queued → converting → (aligning) → separating → analyzing_music → tracking_pitch → scoring → done | failed | cancelled` (see §5.6)
+
+**Jobs:** one background worker runs one take at a time (GPU memory). Each take is a folder `data/jobs/<id>/` with `status.json` (written atomically) and, when done, `result.json` plus playback MP3s. On restart, queued takes are resumed and interrupted ones are marked failed.
 
 ### `result.json` shape (abridged)
 
@@ -384,7 +384,7 @@ Weights and thresholds live in one config file so they're easy to tune later.
 1. **Home / history**
    - Drop zone for the recording (MP3/WAV/M4A), plus an optional second slot for the backing track
    - Voice type: Auto / Low / High
-   - Accuracy mode: Fast / Medium / Slow / Very slow, with time estimates
+   - Accuracy mode: Fast / Medium (default) / Slow, with time estimates
    - Backing track: upload a file **or** pick one from the backing library
    - List of past takes: name, date, total score, mini sparkline of score over time
 2. **Processing**
@@ -425,7 +425,7 @@ Dates and day-by-day tasks: see `vocal-scorer-schedule.md` (v1 target Thu 7 Jan 
 
 | # | Deliverable | Est. |
 |---|---|---|
-| M1 | Backend: pipeline with accuracy modes, job API, CLI (`python score.py song.mp3 --mode slow`), four-mode validation on the baseline take | 2 days |
+| M1 | Backend: pipeline with accuracy modes, job API, CLI (`python score.py song.mp3 --mode medium`), mode validation on the baseline take (done: Very slow dropped) | 2 days |
 | M2 | Frontend: upload, processing, results with score + categories + moments | 2–3 days |
 | M3 | Pitch chart with synced playback + stem switching | 2–3 days |
 | M4 | History + score trend, rename/delete | 1 day |
@@ -463,7 +463,7 @@ Dates and day-by-day tasks: see `vocal-scorer-schedule.md` (v1 target Thu 7 Jan 
 | Design | "Control room" direction (confirmed for now) |
 | Frontend stack | Vite + React + TypeScript + Tailwind, served by FastAPI (not Next.js) |
 | Desktop app | Tauri: dev-mode wrap in v1.5, packaged installer in phase 2 |
-| Accuracy modes | Fast (MDX) / Medium (Kim) / Slow (Kim + ep_317 autocast, default) / Very slow (Kim + ep_317 full); backing track makes Slow/Very slow = Medium |
+| Accuracy modes | Fast (MDX) / **Medium (Kim, default)** / Slow (Kim + ep_317 autocast); Very slow dropped after the four-mode test (identical scores); backing track makes Slow = Medium |
 | Backing track maker | In v1: BS-Roformer ep_317 full quality, WAV + MP3, original vocal kept for future reference scoring |
 | Separation | Two specialist models: MelBand Roformer (Kim) for vocals, BS-Roformer ep_317 + autocast for instrumental; instrumental pass skipped with a backing track (§5.7) |
 | Repo | One repo: `/backend`, `/frontend`, `/src-tauri` (v1.5), `start.bat` to run |

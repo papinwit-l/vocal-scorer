@@ -1,0 +1,119 @@
+# Vocal Scorer configuration. Every number that affects separation or scores lives here.
+# See docs/scope.md §5.7–§5.8 (separation, modes) and §6 (scoring).
+
+# ─── Accuracy modes ───────────────────────────────────────────────────
+modes:
+  default: medium          # Slow scored identically to Medium on the baseline take (docs/scoring.md)
+  # Each model: file name, optional overlap (null = model default) and autocast (half precision).
+  # "instrumental: from_vocals_model" reuses the vocal model's second stem.
+  fast:
+    vocals: { model: UVR-MDX-NET-Voc_FT.onnx }
+    instrumental: from_vocals_model
+  medium:
+    vocals: { model: vocals_mel_band_roformer.ckpt, autocast: false, overlap: null }
+    instrumental: from_vocals_model
+  slow:
+    vocals: { model: vocals_mel_band_roformer.ckpt, autocast: false, overlap: null }
+    instrumental: { model: model_bs_roformer_ep_317_sdr_12.9755.ckpt, autocast: true, overlap: null }
+  # With a backing track, Slow runs the Medium path (the backing replaces the instrumental).
+  backing_replaces_instrumental: true
+  # Without a CUDA GPU only this mode is allowed.
+  cpu_mode: fast
+
+backing_maker:
+  model: model_bs_roformer_ep_317_sdr_12.9755.ckpt
+  autocast: false
+  overlap: null
+  keep_original_vocal: true
+
+# ─── Input limits ─────────────────────────────────────────────────────
+input:
+  min_seconds: 10
+  max_seconds: 900
+
+# ─── Backing-track alignment (scope §5.3) ─────────────────────────────
+alignment:
+  good_score: 15             # calibrated: right backing ≈ 33, 60-s excerpt ≈ 13, wrong song ≈ 5
+  fair_score: 8
+  window_seconds: 15
+  drift_step_seconds: 30
+  drift_search_ms: 120
+  max_drift_ms: 50
+  key_shift_margin: 0.15     # correlation gain needed to accept a transposed backing
+  bleed_removal: false       # off: on the piano test it removed real singing and moved scores away from
+                             # the reference (docs/scoring.md). Kept for bass-heavy backings.
+  bleed_note_db: -6          # backing note within 6 dB of the strongest note in that frame...
+  bleed_vocal_percentile: 25 # ...and the vocal quieter than its 25th percentile → leaked music
+
+# ─── Analysis ─────────────────────────────────────────────────────────
+analysis:
+  sample_rate: 22050
+  hop_length: 256            # ~11.6 ms per frame
+  pitch:
+    fmin_hz: 65
+    fmax_hz: 1100
+    resolution: 0.1          # semitones (pYIN grid; finer grids break its tracking)
+    refine_max_semitones: 0.5  # use YIN's interpolated pitch where it agrees with pYIN
+    min_voiced_prob: 0.6
+    loudness_window_db: 30   # keep frames within 30 dB of the loudest 5%
+  voice_type:
+    low_floor_midi: 45.6     # just below A#2 (~117 Hz)
+    high_floor_midi: 52.0    # E3 (~165 Hz)
+    auto_gap_semitones: 3    # an empty gap this wide below the main cluster marks bleed
+    auto_gap_share: 0.005    # "empty" = under 0.5% of frames per semitone
+    auto_min_distance_semitones: 7   # only cut clusters well below the singing...
+    auto_max_cluster_share: 0.15     # ...and small, so real melodic leaps are kept
+  tuning:
+    vocal_silent_db: 35      # instrument frames count as "vocal silent" below loudest − 35 dB
+    min_silent_seconds: 8    # otherwise fall back to the whole track
+  notes:
+    min_duration: 0.12       # seconds
+    join_semitones: 0.7      # max jump between frames inside one note
+    core: [0.20, 0.85]       # measure the middle of each note (skip scoops/releases)
+    long_note: 0.35          # seconds, for stability
+    vibrato_min_note: 0.5    # seconds
+    range_percentiles: [3, 99]
+  key:
+    margin: 0.10             # keys within this music-fit distance of the best are candidates
+    melody_weight: 0.5       # combined = music fit + 0.5 × melody fit
+  sections_seconds: 30
+
+# ─── Scoring ──────────────────────────────────────────────────────────
+scoring:
+  weights:
+    pitch_accuracy: 0.40
+    pitch_stability: 0.20
+    in_key: 0.15
+    dynamics: 0.125
+    vibrato: 0.125
+  timing_weight: 0.10        # used only when timing is included; others scale down
+  # Linear maps: value at "best" → 100, value at "worst" → 0
+  pitch_accuracy_cents: { best: 10, worst: 40 }
+  pitch_stability_cents: { best: 8, worst: 35 }
+  key_out_of_key_pct: { best: 2, worst: 25 }
+  dynamics_range_db: { ideal: [12, 25], penalty_per_db: 8 }
+  dynamics_balance_iqr_db: { best: 4, worst: 14 }
+  vibrato_rate_hz: { ideal: [5, 7], penalty_per_hz: 40 }
+  vibrato_extent_cents: { ideal: [25, 80], penalty_per_cent: 2 }
+  vibrato_rate_sd: { best: 0.3, worst: 1.5 }
+  vibrato_missing_score: 50
+  timing_ms: { best: 15 }    # worst = random-guess level for the detected tempo
+  problem_note_cents: 35
+  problem_note_min_seconds: 0.25
+  ambiguous_cents: 40        # 40–50 c off: label as "between X and Y"
+  unstable_note_cents: 25
+
+# ─── API and jobs ─────────────────────────────────────────────────────
+api:
+  max_upload_mb: 300
+  # Processing time per second of audio, for the time estimates in the mode picker.
+  # Measured on an RTX 3060 (docs/scoring.md); "analysis" is added to every mode.
+  time_factors:
+    gpu: { fast: 0.12, medium: 0.20, slow: 0.95, analysis: 0.12 }
+    cpu: { fast: 1.40, analysis: 0.12 }
+  backing_time_seconds: 10   # decode + align the backing track
+
+# ─── Output ───────────────────────────────────────────────────────────
+export:
+  chart_step_seconds: 0.05
+  playback_mp3_kbps: 192
