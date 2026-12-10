@@ -193,6 +193,10 @@ export async function createJob(job: NewJob): Promise<{ id: string }> {
   return res.json() as Promise<{ id: string }>
 }
 
+/** Stream URL for one stem of a take (range requests supported, so seeking is cheap). */
+export const audioUrl = (id: string, kind: AudioKind) =>
+  `/api/jobs/${encodeURIComponent(id)}/audio/${kind}`
+
 export const getJob = (id: string, signal?: AbortSignal) =>
   getJson<JobDetail>(`/api/jobs/${encodeURIComponent(id)}`, signal)
 

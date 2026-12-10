@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { JobDetail, Result } from '../../lib/api'
 import { formatCents, formatDate, formatTime, prettyNote } from '../../lib/format'
 import { BackingReport } from '../insights/BackingReport'
@@ -6,12 +6,29 @@ import { Tips } from '../insights/Tips'
 import { MomentList } from '../moments/MomentList'
 import { SectionStrip } from '../moments/SectionStrip'
 import { Console } from './Console'
+import { usePlayer, type Stem } from '../player/playerStore'
+import { Transport } from '../player/Transport'
+import { usePlayerKeys } from '../player/usePlayerKeys'
 import { MeterBridge } from './MeterBridge'
 
 
-/** Results for a finished take (scope §8, screen 3). Pitch chart and player join in M3. */
+/** Results for a finished take (scope §8, screen 3). The pitch chart joins in M3. */
 export function ResultsView({ job, result }: { job: JobDetail; result: Result }) {
   const [timingOn, setTimingOn] = useState(false) // remembered per take + globally in M4
+  const load = usePlayer((s) => s.load)
+  const unload = usePlayer((s) => s.unload)
+  const seek = usePlayer((s) => s.seek)
+  const stemsKey = job.audio.join(',')
+
+  useEffect(() => {
+    load(job.id, stemsKey.split(',').filter(Boolean) as Stem[], result.input.seconds)
+    return unload
+  }, [job.id, stemsKey, result.input.seconds, load, unload])
+  usePlayerKeys()
+
+  const activeMoment = usePlayer((s) =>
+    s.time > 0 ? result.moments.findIndex((m) => s.time >= m.time - 1 && s.time <= m.time + m.dur + 0.5) : -1,
+  )
 
   const mode = result.mode.used.charAt(0).toUpperCase() + result.mode.used.slice(1)
   const modeNote = result.mode.requested !== result.mode.used ? result.mode.note : ''
@@ -34,14 +51,18 @@ export function ResultsView({ job, result }: { job: JobDetail; result: Result })
 
       <Console>
         <MeterBridge result={result} timingOn={timingOn} onTimingChange={setTimingOn} />
+        <div className="px-[22px] pt-[18px] pb-[22px]">
+          {/* Pitch chart joins here (M3 Thu 24) */}
+          <Transport moments={result.moments} />
+        </div>
       </Console>
 
       <div className="mt-11">
-        <SectionStrip sections={result.sections} duration={result.input.seconds} />
+        <SectionStrip sections={result.sections} duration={result.input.seconds} onSeek={(t) => seek(t)} />
       </div>
 
       <div className="mt-11 grid gap-14 lg:grid-cols-[1.1fr_1fr]">
-        <MomentList moments={result.moments} />
+        <MomentList moments={result.moments} activeIndex={activeMoment} onSeek={(t) => seek(t, { play: true })} />
         <div className="grid content-start gap-4">
           <Tips tips={result.tips} />
           <BackingReport result={result} hadBacking={job.request.has_backing} />

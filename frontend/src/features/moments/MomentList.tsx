@@ -10,12 +10,14 @@ const KIND = {
 
 type Props = {
   moments: Moment[]
-  /** Wired to the player in M3: jump to 1 s before the moment. Without it rows are read-only. */
+  /** Jump the player to 1 s before the moment. Without it rows are read-only. */
   onSeek?: (seconds: number) => void
+  /** Index of the moment playing now, highlighted. */
+  activeIndex?: number
 }
 
 /** Moments to work on (scope §8). */
-export function MomentList({ moments, onSeek }: Props) {
+export function MomentList({ moments, onSeek, activeIndex = -1 }: Props) {
   return (
     <section aria-labelledby="moments-h">
       <div className="mb-3.5 flex items-baseline justify-between gap-4">
@@ -26,7 +28,7 @@ export function MomentList({ moments, onSeek }: Props) {
         <p className="border-t border-rule py-4 text-sm text-ink-2">Nothing stood out. Every note landed within range.</p>
       ) : (
         <ul>
-          {moments.map((m) => {
+          {moments.map((m, i) => {
             const k = KIND[m.type]
             const row = (
               <>
@@ -41,14 +43,14 @@ export function MomentList({ moments, onSeek }: Props) {
             )
             const grid = 'grid w-full grid-cols-[52px_16px_auto_1fr] items-center gap-2.5 border-t border-rule px-1.5 py-2.5 text-left text-sm'
             return (
-              <li key={`${m.time}-${m.type}`}>
+              <li key={`${m.time}-${m.type}`} aria-current={i === activeIndex ? 'true' : undefined}>
                 {onSeek ? (
                   <button type="button" onClick={() => onSeek(Math.max(0, m.time - 1))}
-                    className={cx(grid, 'transition-colors hover:bg-[rgb(60_45_25/0.05)]')}>
+                    className={cx(grid, 'transition-colors hover:bg-[rgb(60_45_25/0.05)]', i === activeIndex && 'bg-tune/15')}>
                     {row}
                   </button>
                 ) : (
-                  <div className={grid}>{row}</div>
+                  <div className={cx(grid, i === activeIndex && 'bg-tune/15')}>{row}</div>
                 )}
               </li>
             )
