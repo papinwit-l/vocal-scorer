@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import settings
 from .api import audio, jobs, system
@@ -22,6 +23,19 @@ async def lifespan(_: FastAPI):
     worker.stop()
 
 
+class SPAStaticFiles(StaticFiles):
+    """Static files that fall back to index.html, so client routes like /takes/<id> survive a refresh."""
+
+    async def get_response(self, path: str, scope):
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            is_file = "." in path.rsplit("/", 1)[-1]  # missing assets stay 404
+            if exc.status_code != 404 or is_file or path == "api" or path.startswith("api/"):
+                raise
+            return await super().get_response("index.html", scope)
+
+
 app = FastAPI(title="Vocal Scorer", version=system.VERSION, lifespan=lifespan)
 app.include_router(system.router)
 app.include_router(jobs.router)
@@ -30,4 +44,4 @@ app.include_router(audio.router)
 # Serve the built React app at / (after `npm run build` in frontend/).
 # In development, Vite serves the UI on :5173 and proxies /api here instead.
 if settings.FRONTEND_DIST.exists():
-    app.mount("/", StaticFiles(directory=settings.FRONTEND_DIST, html=True), name="ui")
+    app.mount("/", SPAStaticFiles(directory=settings.FRONTEND_DIST, html=True), name="ui")
