@@ -1,0 +1,85 @@
+# Scoring method and findings
+
+How the pipeline measures singing, decisions made while building it, and the four-mode comparison.
+Numbers that affect scores live in `backend/config.yaml`; this file explains them.
+
+---
+
+## Pipeline summary
+
+1. **Decode** the recording to WAV 44.1 kHz stereo (FFmpeg). 10 s – 15 min.
+2. **Separate** vocals and instrumental with the models for the chosen accuracy mode (scope §5.8).
+3. **Analyze the music** (instrumental or backing):
+   - **Tuning:** estimated only from moments where the vocal stem is silent (≥ 8 s of them), so leftover voice in the instrumental can't pull the reference toward the singer. Falls back to the whole track.
+   - **Key:** Krumhansl profiles on the mean chroma. When several keys fit the music almost equally (within 0.03 correlation), the **notes actually sung** break the tie. The melody chooses only among keys the music already supports.
+   - **Chroma** per frame for chord fit; **beats and tempo** with a confidence label.
+4. **Track pitch** on the vocal stem (see below).
+5. **Clean:** keep frames with voiced probability > 0.6 and within 30 dB of the loudest 5%; remove bleed (see below).
+6. **Notes:** group stable frames (≤ 0.7 semitone jumps) into notes ≥ 120 ms; measure each on its core (middle 20–85%) to skip scoops and releases.
+7. **Score** categories and totals (scope §6), moments to work on, 30-s sections, tips.
+
+All pitch is measured in cents relative to the **track's tuning**, not A440.
+
+---
+
+## Findings during M1
+
+### pYIN resolution must stay at its default (0.1 semitone)
+A finer grid (0.02) makes pYIN's HMM lock onto a wrong low pitch (≈ MIDI 36–38) for the whole track once the audio contains a pause. Found with synthetic tones in `tests/test_notes.py`.
+
+On the baseline take this artifact had been mistaken for **bass bleed at C2–C♯2**. Fixed by running pYIN at 0.1 and refining each frame with **YIN** (parabolic interpolation) wherever the two agree within half a semitone. Result on the baseline take:
+
+| | Fine-grid pYIN | pYIN + YIN refinement |
+|---|---|---|
+| Notes found | 66 | 122 |
+| Singing analyzed | 32 s | 55 s |
+| Low "bleed" removed | 695 frames | none needed |
+| Analysis time (CPU) | 47 s | 12 s |
+| Total | 64.6 | 64.5 |
+
+A tiny noise floor (~ −100 dBFS) is also added before tracking, as protection against all-zero samples in separated stems.
+
+### Bleed filter must not cut real melodic leaps
+The first version removed anything below an empty 3-semitone gap, which deleted the lower note of a real leap. Now a low cluster is removed only when it is **≥ 7 semitones below the median** of the singing **and ≤ 15% of the frames**. Tests cover both a real octave leap (kept) and a small low cluster (removed). Voice type Low / High still sets a fixed floor.
+
+### Leaked voice in the instrumental inflated "harmony", "balance" and the key
+Fast mode's MDX instrumental still contains the singer. Measured on the baseline take, the sung note's strength in the instrumental's chroma was **0.86 with MDX vs 0.24–0.25 with Roformer**. So the original "chord fit" check mostly asked whether the sung note was present in a track containing the singing.
+
+| | Fast (MDX) | Medium (Kim) | Slow (ep_317) |
+|---|---|---|---|
+| Sung note's strength in instrumental chroma (median) | 0.86 | 0.25 | 0.24 |
+| Notes passing chord fit (≥ 0.5 of strongest bin) | 82% | 33% | 38% |
+| Best key from music alone | D♯m / F♯ / B (tied) | F♯ major | F♯ major |
+
+Changes:
+- **Chord fit removed from the score** (kept as `pct_chord_fit_info`). The category is now **In key**: share of notes in the song's key.
+- **In key rounds notes after removing the singer's overall offset**, so a consistently flat singer isn't punished twice (pitch accuracy already covers that).
+- **Key = music fit + 0.5 × melody fit** among keys within 0.10 of the best music fit. Melody uses offset-corrected notes. Baseline take: B major in every mode (melody fit 0.87 vs 0.46 for F♯ major).
+- Dynamics "balance" is also leakage-sensitive (IQR 4.6 dB with MDX vs 7.5 dB with Roformer); its thresholds need recalibrating on clean stems (calibration day).
+
+---
+
+## Baseline take results
+
+Take: 2026-11-24 01-59-19.mp3 (3:31, B major, track tuned +38 c, 62 BPM).
+
+| Run | Separation | Total | Pitch | Stability | Key & harmony | Dynamics | Vibrato | Timing (opt.) |
+|---|---|---|---|---|---|---|---|---|
+| Original analysis (Dec 10) | MDX (Fast) | 64.6 | 34 | 95 | 72 | 78 | 91 | low conf. |
+| M1 pipeline, reused MDX stems | MDX (Fast) | **64.5** | 39 | 90 | 68 | 78 | 87 | 11 (low conf.) |
+
+### Four-mode comparison (RTX 3060, 2026-12-10, after the fixes above)
+
+| Mode | Separation | Total | Pitch | Stability | In key | Dynamics | Vibrato | Track tuning | Key |
+|---|---|---|---|---|---|---|---|---|---|
+| Fast | 24 s | 61.4 | 39.0 | 90.0 | 47.4 | 77.8 | 87.4 | +38 c | B major |
+| Medium | 41 s | 60.1 | 39.0 | 88.9 | 52.6 | 63.3 | 87.4 | +38 c | B major |
+| Slow | 196 s | 60.1 | 39.0 | 88.9 | 52.6 | 63.3 | 87.4 | +38 c | B major |
+| Very slow | 354 s | 60.1 | 39.0 | 88.9 | 52.6 | 63.3 | 87.4 | +38 c | B major |
+
+**Findings**
+- Slow and Very slow give **exactly** Medium's score at 5–9× the separation time. For scoring, the instrumental is only used for tuning, key and beat, and Kim's "other" stem already gets those right.
+- Fast is slightly flattering (dynamics balance inflated by leakage) and its vocal stem differs a little (in key 85.9% vs 87.1%).
+- The earlier "64.5–64.6" was inflated by the leakage-based harmony check; the honest score for the baseline take is **~60**.
+
+**Decision (2026-12-10):** three scoring modes, **Fast / Medium / Slow**, with **Medium as the default**. Very slow is dropped (identical to Slow). Slow stays available in case other songs behave differently. Full-quality BS-Roformer ep_317 remains in the backing track maker.

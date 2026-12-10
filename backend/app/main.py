@@ -38,7 +38,8 @@ def device_info() -> dict:
 
 @app.get("/api/health")
 def health() -> dict:
-    model_ready = (settings.MODELS_DIR / settings.SEPARATION_MODEL).exists()
+    cfg = settings.config()["modes"]
+    model_ready = settings.model_ready(cfg["fast"]["vocals"]["model"])
     return {
         "status": "ok",
         "version": app.version,

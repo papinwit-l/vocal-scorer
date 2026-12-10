@@ -1,6 +1,6 @@
 # Vocal Scorer — Project Schedule
 
-Plan for v1 (web app) and v1.5 (Tauri dev wrap), based on `vocal-scorer-scope.md` v7.
+Plan for v1 (web app) and v1.5 (Tauri dev wrap), based on `vocal-scorer-scope.md` v8.
 
 **Start:** Thu 10 Dec 2026 · **v1 done:** Thu 7 Jan 2027 · **v1.5 done:** Fri 8 Jan 2027
 **Assumes:** full working days (~6 focused hours), Mon–Fri, Thai New Year holidays off (31 Dec – 1 Jan). At part-time pace (~3 h/day), every date roughly doubles: v1 around early February.
@@ -22,7 +22,7 @@ Th10 Fr11 │Mo14 Tu15 We16 Th17 Fr18 │Mo21 Tu22 We23 Th24 Fr25 │Mo28 Tu29 W
 | Week | Focus | Milestone at end of week |
 |---|---|---|
 | 10–11 Dec | Setup | ✓ GPU separation benchmarked, models chosen; health API + frontend scaffold |
-| 14–18 Dec | Backend + start of UI | CLI scores the baseline take in all four modes; job API; home and processing screens |
+| 14–18 Dec | Backend + start of UI | ✓ CLI and mode test done early (10 Dec); backing alignment, job API; home and processing screens |
 | 21–25 Dec | Results screen + pitch chart | Full results page with synced chart and player |
 | 28–30 Dec | History + backing track maker | Backing library usable from the upload screen |
 | 4–8 Jan | Polish, calibration, release, Tauri | v1 tagged Thu 7; v1.5 desktop window Fri 8 |
@@ -50,9 +50,9 @@ Th10 Fr11 │Mo14 Tu15 We16 Th17 Fr18 │Mo21 Tu22 We23 Th24 Fr25 │Mo28 Tu29 W
 
 | Day | Work | Done when |
 |---|---|---|
-| Mon 14 | Pipeline core: decode (MP3/WAV/M4A), **separation by mode** (Fast / Medium / Slow / Very slow, `config.yaml`), music analysis (tuning from vocal-silent moments, key, chroma, beats + confidence), pYIN tracking | Pipeline runs in all four modes and writes stems + raw analysis |
-| Tue 15 | Cleaning (auto voice type, Low/High floor), note segmentation, scoring incl. optional timing, tips, `result.json`; CLI `score.py --mode`; **score the baseline take in all four modes** | Slow mode gives ~65 (±3); four-mode comparison recorded in `docs/scoring.md` |
-| Wed 16 | Backing-track path: alignment offset, match check, key shift, drift, bleed removal via backing notes, alignment report; Slow/Very slow fall back to Medium path with a backing | Correct offset on a test pair; mismatched file falls back with a warning |
+| ✓ Thu 10 | Pipeline core: decode, **separation by mode** (`config.yaml`), music analysis (tuning from vocal-silent moments, key from music + melody, beats + confidence), pitch tracking (pYIN + YIN refinement) | ✓ Done early |
+| ✓ Thu 10 | Cleaning, notes, scoring incl. optional timing, tips, `result.json`; CLI `score.py`; tests; **four-mode test** | ✓ Done early. Baseline take scores 60.1 in Medium/Slow; Very slow dropped; Medium is the default (`docs/scoring.md`) |
+| Wed 16 | Backing-track path: alignment offset, match check, key shift, drift, bleed removal via backing notes, alignment report; Slow falls back to the Medium path with a backing | Correct offset on a test pair; mismatched file falls back with a warning |
 | Thu 17 | Job API (§7) incl. `mode` and `backing_id`, single-worker queue, stages, audio endpoints with range requests, stems → MP3 for playback, `/api/system/modes`, serve built UI from `/` | Upload via curl → poll → `result.json`; audio seeks in browser |
 
 ### M2 · Frontend: shell, upload, results — Fri 18 → Tue 22 Dec (3 days)
@@ -96,7 +96,7 @@ Th10 Fr11 │Mo14 Tu15 We16 Th17 Fr18 │Mo21 Tu22 We23 Th24 Fr25 │Mo28 Tu29 W
 ### Calibration — Tue 5 Jan (1 day)
 
 - Score 4–6 of your takes (and one higher voice if available), at least one with a backing made by the maker
-- Tune thresholds in `config.yaml` so scores match your ears; decide whether Very slow stays a scoring mode
+- Tune thresholds in `config.yaml` so scores match your ears, incl. the dynamics balance thresholds (leakage-sensitive, see `docs/scoring.md`)
 
 ### Buffer — Wed 6 Jan
 

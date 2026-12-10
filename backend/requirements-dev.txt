@@ -1,0 +1,4 @@
+# Development tools (tests). Install after requirements.txt:
+#   pip install -r requirements-dev.txt
+pytest
+httpx
