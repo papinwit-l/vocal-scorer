@@ -104,6 +104,21 @@ Take: 2026-11-24 01-59-19.mp3 (3:31, B major, track tuned +38 c, 62 BPM).
 **Findings**
 - Slow and Very slow give **exactly** Medium's score at 5–9× the separation time. For scoring, the instrumental is only used for tuning, key and beat, and Kim's "other" stem already gets those right.
 - Fast is slightly flattering (dynamics balance inflated by leakage) and its vocal stem differs a little (in key 85.9% vs 87.1%).
-- The earlier "64.5–64.6" was inflated by the leakage-based harmony check; the honest score for the baseline take is **~60**.
+- The earlier "64.5–64.6" was inflated by the leakage-based harmony check; the honest score for the baseline take is **~60** (58.8 as the app scores it, see below).
 
 **Decision (2026-12-10):** three scoring modes, **Fast / Medium / Slow**, with **Medium as the default**. Very slow is dropped (identical to Slow). Slow stays available in case other songs behave differently. Full-quality BS-Roformer ep_317 remains in the backing track maker.
+
+### Baseline: 58.8, not 60.1 (2026-12-11)
+
+The four-mode runs above reused the **MP3 playback stems** (`--stems-from` on a job folder). The app and a full CLI run analyze the **WAV stems** straight from separation. Same code, same separation, different input:
+
+| Run | Vocal stem analyzed | Total | Pitch | Stability | In key | Dynamics | Vibrato | Track tuning | Frames kept |
+|---|---|---|---|---|---|---|---|---|---|
+| App / full CLI (Medium) | `vocals.wav` | **58.8** | 38.0 | 88.1 | 47.8 | 63.3 | 87.4 | +39 c | 4657 |
+| `--stems-from` job folder | `vocals.mp3` | 60.1 | 39.0 | 88.9 | 52.6 | 63.3 | 87.4 | +38 c | 4654 |
+
+- **Scoring is deterministic:** two full CLI runs gave identical results; the app matches the CLI.
+- **Baseline for calibration and tests: 58.8** (pinned in `tests/test_baseline.py` from saved WAV stems).
+- **In key is fragile:** MP3 encoding moved tuning by 1 c and In key by 4.8 points while dynamics and vibrato didn't change. Many notes sit near the in-key rounding edge; check that threshold first on calibration day.
+- For experiments with `--stems-from`, keep WAV stems (`--keep-wav`) so results match the app.
+

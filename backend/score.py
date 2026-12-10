@@ -3,7 +3,11 @@
     python score.py take.mp3                     # default mode (medium)
     python score.py take.mp3 --mode fast
     python score.py take.mp3 --voice low --out ../data/cli/test1
-    python score.py take.mp3 --stems-from DIR    # reuse vocals.wav + instrumental.wav (skip separation)
+    python score.py take.mp3 --stems-from DIR    # reuse vocals + instrumental from DIR (skip separation)
+    python score.py take.mp3 --keep-wav          # also keep vocals.wav + instrumental.wav in the output
+
+--stems-from takes .wav or .mp3 stems. Use WAV (from --keep-wav) to match the app: the MP3
+playback copies score slightly differently (baseline take: 60.1 vs 58.8, see docs/scoring.md).
 
 Run from backend/ with the venv active. Results go to data/cli/<date-time>_<name>_<mode>/ by default.
 """
@@ -27,12 +31,16 @@ LABELS = {
 
 
 def main() -> int:
+    # Windows uses a legacy code page when output is piped or redirected; "·" and "–" would crash.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
+
     ap = argparse.ArgumentParser(description="Score a singing recording.")
     ap.add_argument("file", type=Path)
     ap.add_argument("--mode", choices=["fast", "medium", "slow"])
     ap.add_argument("--voice", default="auto", choices=["auto", "low", "high"])
     ap.add_argument("--backing", type=Path, help="The backing track you sang over (MP3/WAV/M4A)")
-    ap.add_argument("--stems-from", type=Path, help="Folder with vocals.wav and instrumental.wav to reuse")
+    ap.add_argument("--stems-from", type=Path, help="Folder with vocals and instrumental stems (.wav or .mp3) to reuse")
     ap.add_argument("--keep-wav", action="store_true", help="Keep the separated WAV stems")
     ap.add_argument("--out", type=Path)
     args = ap.parse_args()
