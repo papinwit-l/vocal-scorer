@@ -13,7 +13,7 @@ import librosa
 import numpy as np
 
 from .. import settings
-from . import clean, decode, music, notes, pitch, scoring, separate, tips
+from . import align, clean, decode, music, notes, pitch, scoring, separate, tips
 from .core import PipelineError, Progress, Stems, no_progress
 from .export import chart
 
@@ -33,8 +33,6 @@ def run(
     cfg = settings.config()
     if voice_type not in clean.VOICE_TYPES:
         raise PipelineError(f"Unknown voice type '{voice_type}'. Use auto, low or high.")
-    if backing is not None:
-        raise PipelineError("Backing tracks aren't supported yet (coming in M1 day 3).")
 
     out_dir.mkdir(parents=True, exist_ok=True)
     timings: dict[str, float] = {}
@@ -47,10 +45,29 @@ def run(
     stage("converting")
     wav = out_dir / "input.wav"
     seconds = decode.decode(recording, wav, cfg)
+    sr = cfg["analysis"]["sample_rate"]
+    rec_audio, _ = librosa.load(wav, sr=sr, mono=True)
     timings["converting"] = time.perf_counter() - t0
 
+    # 2. Align the backing track (before separation: a usable backing changes the mode)
+    alignment: align.Alignment | None = None
+    if backing is not None:
+        stage("aligning")
+        ta = time.perf_counter()
+        bwav = out_dir / "backing_input.wav"
+        try:
+            decode.decode(backing, bwav, cfg)
+        except PipelineError as e:
+            raise PipelineError(f"Backing track: {e}") from e
+        back_audio, _ = librosa.load(bwav, sr=sr, mono=True)
+        alignment = align.align(rec_audio, back_audio, cfg)
+        if not keep_wav:
+            bwav.unlink(missing_ok=True)
+        timings["aligning"] = time.perf_counter() - ta
+    has_backing = bool(alignment and alignment.use_for)
+
     # 3. Separate (or reuse existing stems)
-    used_mode, reason = separate.resolve_mode(mode, backing is not None, cfg)
+    used_mode, reason = separate.resolve_mode(mode, has_backing, cfg)
     t1 = time.perf_counter()
     if stems_from:
         def find(name: str) -> Path | None:
@@ -70,7 +87,6 @@ def run(
     # 4. Music analysis
     stage("analyzing_music")
     t2 = time.perf_counter()
-    sr = cfg["analysis"]["sample_rate"]
     voc_audio, _ = librosa.load(stems.vocals, sr=sr, mono=True)
     mus_audio, _ = librosa.load(stems.instrumental, sr=sr, mono=True)
     n = min(len(voc_audio), len(mus_audio))
@@ -79,13 +95,25 @@ def run(
     # 5. Pitch (frames count needed for chroma alignment)
     stage("tracking_pitch")
     track = pitch.track(voc_audio, cfg)
-    m = music.analyze(mus_audio, voc_audio, len(track.f0), cfg, source="instrumental")
+    backing_db = None
+    if has_backing:
+        align.check_key_shift(alignment, mus_audio, cfg)
+        back_on_rec = alignment.aligned[:n]
+        m = music.analyze(back_on_rec, voc_audio, len(track.f0), cfg, source="backing")
+        music.transpose(m, alignment.key_shift)
+        if "beats" not in alignment.use_for:
+            m.tempo, m.beats, m.beat_confidence = music.beats(mus_audio, cfg)
+        backing_db = align.backing_notes(alignment, len(track.f0), cfg)
+        if backing_db is not None and alignment.key_shift:
+            backing_db = np.roll(backing_db, alignment.key_shift, axis=0)
+    else:
+        m = music.analyze(mus_audio, voc_audio, len(track.f0), cfg, source="instrumental")
     timings["analysis"] = time.perf_counter() - t2
 
     # 6–8. Clean, notes, score
     stage("scoring")
     t3 = time.perf_counter()
-    report = clean.clean(track, m, voice_type, cfg)
+    report = clean.clean(track, m, voice_type, cfg, backing_db)
     ns = notes.segment(track, cfg)
     music.refine_key(m, ns, cfg)
     res = scoring.score(track, ns, m, mus_audio, cfg)
@@ -102,6 +130,13 @@ def run(
         if not keep_wav:
             stems.vocals.unlink(missing_ok=True)
             stems.instrumental.unlink(missing_ok=True)
+    if has_backing:  # the backing on the recording's timeline, for the player's stem switch
+        import soundfile as sf
+
+        tmp = out_dir / "backing_aligned.wav"
+        sf.write(tmp, alignment.aligned, sr)
+        decode.to_mp3(tmp, out_dir / "backing.mp3", kbps)
+        tmp.unlink(missing_ok=True)
     if not keep_wav:
         wav.unlink(missing_ok=True)
 
@@ -116,6 +151,7 @@ def run(
             "tuning_source": m.tuning_source, "tempo_bpm": round(m.tempo, 1), "beat_confidence": m.beat_confidence,
         },
         "cleaning": report,
+        "backing": alignment.report() if alignment else {"used": False},
         **res,
         "timings_s": {k: round(v, 1) for k, v in timings.items()} | {"total": round(time.perf_counter() - t0, 1)},
         "system": {"python": platform.python_version()},

@@ -31,6 +31,20 @@ input:
   min_seconds: 10
   max_seconds: 900
 
+# ─── Backing-track alignment (scope §5.3) ─────────────────────────────
+alignment:
+  good_score: 15             # calibrated: right backing ≈ 33, 60-s excerpt ≈ 13, wrong song ≈ 5
+  fair_score: 8
+  window_seconds: 15
+  drift_step_seconds: 30
+  drift_search_ms: 120
+  max_drift_ms: 50
+  key_shift_margin: 0.15     # correlation gain needed to accept a transposed backing
+  bleed_removal: false       # off: on the piano test it removed real singing and moved scores away from
+                             # the reference (docs/scoring.md). Kept for bass-heavy backings.
+  bleed_note_db: -6          # backing note within 6 dB of the strongest note in that frame...
+  bleed_vocal_percentile: 25 # ...and the vocal quieter than its 25th percentile → leaked music
+
 # ─── Analysis ─────────────────────────────────────────────────────────
 analysis:
   sample_rate: 22050

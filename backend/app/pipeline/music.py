@@ -44,11 +44,25 @@ def _beat_confidence(music: np.ndarray, tempo: float, beats: np.ndarray, cfg: di
     return "low"
 
 
+def beats(music: np.ndarray, cfg: dict) -> tuple[float, np.ndarray, str]:
+    a = cfg["analysis"]
+    tempo, b = librosa.beat.beat_track(y=music, sr=a["sample_rate"], hop_length=a["hop_length"], units="time")
+    tempo = float(np.atleast_1d(tempo)[0])
+    b = np.asarray(b, dtype=float)
+    return tempo, b, _beat_confidence(music, tempo, b, cfg)
+
+
 def analyze(music: np.ndarray, vocals: np.ndarray, n_frames: int, cfg: dict, source: str) -> Music:
+    """source: "instrumental" (separated, may contain leftover voice) or "backing" (clean upload)."""
     a = cfg["analysis"]
     sr, hop = a["sample_rate"], a["hop_length"]
 
-    tuning, tuning_source = _tuning(music, vocals, cfg)
+    if source == "backing":  # no voice in it, so the whole track is a clean tuning reference
+        played = music[np.abs(music) > 1e-4]
+        tuning = float(librosa.estimate_tuning(y=played if len(played) > sr else music, sr=sr, resolution=0.005)) * 100
+        tuning_source = "backing"
+    else:
+        tuning, tuning_source = _tuning(music, vocals, cfg)
 
     chroma = librosa.feature.chroma_cqt(y=music, sr=sr, hop_length=hop, tuning=tuning / 100)
     if chroma.shape[1] < n_frames:
@@ -61,16 +75,23 @@ def analyze(music: np.ndarray, vocals: np.ndarray, n_frames: int, cfg: dict, sou
                         reverse=True)
     _, key, mode = candidates[0]
 
-    tempo, beats = librosa.beat.beat_track(y=music, sr=sr, hop_length=hop, units="time")
-    tempo = float(np.atleast_1d(tempo)[0])
-    beats = np.asarray(beats, dtype=float)
+    tempo, bts, conf = beats(music, cfg)
 
     return Music(
         tuning_cents=round(tuning, 1), tuning_source=tuning_source, key=int(key), mode=mode,
-        scale_pcs={(key + s) % 12 for s in _STEPS[mode]}, chroma=chroma, tempo=tempo, beats=beats,
-        beat_confidence=_beat_confidence(music, tempo, beats, cfg), source=source,
-        key_candidates=candidates,
+        scale_pcs={(key + s) % 12 for s in _STEPS[mode]}, chroma=chroma, tempo=tempo, beats=bts,
+        beat_confidence=conf, source=source, key_candidates=candidates,
     )
+
+
+def transpose(m: Music, semitones: int) -> None:
+    """The recording's music is `semitones` above the analysed backing: move key and chroma with it."""
+    if not semitones:
+        return
+    m.key = (m.key + semitones) % 12
+    m.scale_pcs = {(p + semitones) % 12 for p in m.scale_pcs}
+    m.chroma = np.roll(m.chroma, semitones, axis=0)
+    m.key_candidates = [(sc, (k + semitones) % 12, md) for sc, k, md in m.key_candidates]
 
 
 def refine_key(m: Music, notes: list, cfg: dict) -> None:

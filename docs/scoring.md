@@ -57,6 +57,30 @@ Changes:
 - **Key = music fit + 0.5 × melody fit** among keys within 0.10 of the best music fit. Melody uses offset-corrected notes. Baseline take: B major in every mode (melody fit 0.87 vs 0.46 for F♯ major).
 - Dynamics "balance" is also leakage-sensitive (IQR 4.6 dB with MDX vs 7.5 dB with Roformer); its thresholds need recalibrating on clean stems (calibration day).
 
+### Backing-track path (piano cover test, 2026-12-10)
+
+Test pair: `piano-take.mp3` (vocal + piano, mixed in Audacity) and `piano-backing.wav` (the piano alone).
+
+**Alignment.** Recording starts 6.483 s into the backing; match score 33.5 (calibrated: wrong song ≈ 5, 60-s excerpt ≈ 13, transposed take ≈ 15); drift 0.0 ms across 8 windows; key shift 0. Thresholds: good ≥ 15, fair ≥ 8.
+
+**Reference vocal by subtraction.** Because the take was mixed digitally, subtracting the aligned backing suppresses the piano by ~23 dB (limited by MP3 encoding), giving a near-clean vocal to compare against.
+
+| Run | Total | Pitch | Stability | In key | Dynamics | Vibrato | Notes |
+|---|---|---|---|---|---|---|---|
+| Reference (subtracted vocal) | 79.1 | 69.7 | 100 | 75.2 | 85.0 | 74.4 | 289 |
+| Fast + backing, bleed removal OFF | **79.0** | 69.3 | 100 | 74.8 | 86.0 | 74.7 | 298 |
+| Fast + backing, bleed removal ON (−6 dB) | 78.3 | 69.0 | 100 | 71.7 | 86.0 | 73.2 | 287 |
+
+Music analysis from the backing: C major, tuning +4 c, 71 BPM, beat confidence **high**.
+
+**Decisions**
+- Separated stems + backing analysis match the reference within ~0.1 points: the backing path works.
+- **Backing-note bleed removal is off by default** (`alignment.bleed_removal: false`). With piano in the vocal range it mostly removed real quiet singing that doubles the melody, moving scores away from the reference. Kept as an option for bass-heavy backings.
+- Subtraction is a promising experimental mode for digitally mixed takes (scope §5.5).
+
+### Known issue: timing doesn't measure rhythm yet
+Even with a steady, high-confidence piano beat, note starts were 47.7 ms from the 16th-note grid on average versus 53 ms for random placement (mean signed +9.6 ms, so no systematic lateness). Likely cause: "note starts" from pitch segmentation include pitch changes inside legato words, which aren't rhythmic events. Fix later with syllable onsets detected on the vocal stem. Timing stays optional and off by default.
+
 ---
 
 ## Baseline take results

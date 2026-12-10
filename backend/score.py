@@ -31,7 +31,7 @@ def main() -> int:
     ap.add_argument("file", type=Path)
     ap.add_argument("--mode", choices=["fast", "medium", "slow"])
     ap.add_argument("--voice", default="auto", choices=["auto", "low", "high"])
-    ap.add_argument("--backing", type=Path, help="(coming in M1 day 3)")
+    ap.add_argument("--backing", type=Path, help="The backing track you sang over (MP3/WAV/M4A)")
     ap.add_argument("--stems-from", type=Path, help="Folder with vocals.wav and instrumental.wav to reuse")
     ap.add_argument("--keep-wav", action="store_true", help="Keep the separated WAV stems")
     ap.add_argument("--out", type=Path)
@@ -65,6 +65,12 @@ def main() -> int:
           f"{mu['tempo_bpm']:.0f} BPM · range {m['range'][0]}–{m['range'][1]}")
     print(f"Pitch: {m['mean_abs_cents']} c off on average (vs your own reference: {m['mean_abs_cents_own_reference']} c), "
           f"signed {m['mean_signed_cents']:+} c")
+    b = r["backing"]
+    if b.get("used") or b.get("match") == "none":
+        print(f"Backing: match {b['match']} (score {b['match_score']}), offset {b['offset_ms'] / 1000:+.3f} s, "
+              f"drift {b['drift_ms']} ms, key shift {b['key_shift']}, used for {', '.join(b['used_for']) or 'nothing'}")
+        for w in b["warnings"]:
+            print(f"  ! {w}")
     print(f"Cleaning: {r['cleaning']}")
     if r["tips"]["strengths"]:
         print("\nWent well:")

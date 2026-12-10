@@ -36,8 +36,14 @@ def _auto_floor(midi: np.ndarray, cfg: dict) -> float | None:
     return None
 
 
-def clean(track: PitchTrack, music: Music, voice_type: str, cfg: dict) -> dict:
-    """Fill track.keep and track.midi (tuned to the music). Returns a small report."""
+def clean(track: PitchTrack, music: Music, voice_type: str, cfg: dict,
+          backing_db: np.ndarray | None = None) -> dict:
+    """Fill track.keep and track.midi (tuned to the music). Returns a small report.
+
+    backing_db: per-frame note energies of the aligned backing (rows MIDI 24..107, 0 dB = strongest note
+    in that frame). When given, weak vocal frames whose pitch is a note the backing is playing loudly at
+    that moment are treated as leaked music.
+    """
     p = cfg["analysis"]["pitch"]
     v = cfg["analysis"]["voice_type"]
     loud = track.rms_db > (np.percentile(track.rms_db, 95) - p["loudness_window_db"])
@@ -59,7 +65,21 @@ def clean(track: PitchTrack, music: Music, voice_type: str, cfg: dict) -> dict:
         dropped = int(below.sum())
         keep &= ~below
 
+    backing_dropped = 0
+    if backing_db is not None and keep.any():
+        al = cfg["alignment"]
+        weak = track.rms_db < np.percentile(track.rms_db[keep], al["bleed_vocal_percentile"])
+        idx = np.round(np.nan_to_num(raw_midi, nan=0)).astype(int) - 24
+        valid = keep & weak & (idx >= 0) & (idx < backing_db.shape[0])
+        frames = np.nonzero(valid)[0]
+        playing = backing_db[idx[frames], frames] >= al["bleed_note_db"]
+        leaked = np.zeros_like(keep)
+        leaked[frames[playing]] = True
+        backing_dropped = int(leaked.sum())
+        keep &= ~leaked
+
     track.keep = keep
     track.midi = np.where(keep, raw_midi - music.tuning_cents / 100, np.nan)
     return {"voice_type": voice_type, "pitch_floor_midi": None if floor is None else round(floor, 1),
-            "bleed_frames_removed": dropped, "frames_kept": int(keep.sum())}
+            "bleed_frames_removed": dropped, "backing_bleed_frames_removed": backing_dropped,
+            "frames_kept": int(keep.sum())}
