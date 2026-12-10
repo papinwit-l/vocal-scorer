@@ -123,7 +123,9 @@ def run(
 
     # Playback files
     kbps = cfg["export"]["playback_mp3_kbps"]
-    shutil.copyfile(recording, out_dir / f"original{recording.suffix.lower()}")  # contents only (no read-only flag)
+    original = out_dir / f"original{recording.suffix.lower()}"
+    if recording.resolve() != original.resolve():
+        shutil.copyfile(recording, original)  # contents only (no read-only flag)
     if not stems_from:
         decode.to_mp3(stems.vocals, out_dir / "vocals.mp3", kbps)
         decode.to_mp3(stems.instrumental, out_dir / "instrumental.mp3", kbps)

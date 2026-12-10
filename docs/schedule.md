@@ -22,7 +22,7 @@ Th10 Fr11 │Mo14 Tu15 We16 Th17 Fr18 │Mo21 Tu22 We23 Th24 Fr25 │Mo28 Tu29 W
 | Week | Focus | Milestone at end of week |
 |---|---|---|
 | 10–11 Dec | Setup | ✓ GPU separation benchmarked, models chosen; health API + frontend scaffold |
-| 14–18 Dec | Backend + start of UI | ✓ CLI and mode test done early (10 Dec); backing alignment, job API; home and processing screens |
+| 14–18 Dec | UI (M1 finished early on 10 Dec) | ✓ M1 complete. Start M2 early: home and processing screens |
 | 21–25 Dec | Results screen + pitch chart | Full results page with synced chart and player |
 | 28–30 Dec | History + backing track maker | Backing library usable from the upload screen |
 | 4–8 Jan | Polish, calibration, release, Tauri | v1 tagged Thu 7; v1.5 desktop window Fri 8 |
@@ -52,8 +52,8 @@ Th10 Fr11 │Mo14 Tu15 We16 Th17 Fr18 │Mo21 Tu22 We23 Th24 Fr25 │Mo28 Tu29 W
 |---|---|---|
 | ✓ Thu 10 | Pipeline core: decode, **separation by mode** (`config.yaml`), music analysis (tuning from vocal-silent moments, key from music + melody, beats + confidence), pitch tracking (pYIN + YIN refinement) | ✓ Done early |
 | ✓ Thu 10 | Cleaning, notes, scoring incl. optional timing, tips, `result.json`; CLI `score.py`; tests; **four-mode test** | ✓ Done early. Baseline take scores 60.1 in Medium/Slow; Very slow dropped; Medium is the default (`docs/scoring.md`) |
-| Wed 16 | Backing-track path: alignment offset, match check, key shift, drift, bleed removal via backing notes, alignment report; Slow falls back to the Medium path with a backing | Correct offset on a test pair; mismatched file falls back with a warning |
-| Thu 17 | Job API (§7) incl. `mode` and `backing_id`, single-worker queue, stages, audio endpoints with range requests, stems → MP3 for playback, `/api/system/modes`, serve built UI from `/` | Upload via curl → poll → `result.json`; audio seeks in browser |
+| ✓ Thu 10 | Backing-track path: alignment offset, match check, key shift, drift, alignment report; Slow falls back to the Medium path with a backing | ✓ Done early: piano cover aligned at +6.483 s, match 33.5, no drift; within 0.6 of the subtraction reference. Backing-note bleed removal off by default |
+| ✓ Thu 10 | Job API (§7): upload, status with stage events, list, rename, cancel, delete; single-worker queue with restart recovery; audio with range requests; `/api/system/modes`; serve built UI from `/` | ✓ Done early: piano take + backing via curl → 78.8, all 4 audio tracks, 206 range responses; 24 tests |
 
 ### M2 · Frontend: shell, upload, results — Fri 18 → Tue 22 Dec (3 days)
 

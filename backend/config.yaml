@@ -103,6 +103,16 @@ scoring:
   ambiguous_cents: 40        # 40–50 c off: label as "between X and Y"
   unstable_note_cents: 25
 
+# ─── API and jobs ─────────────────────────────────────────────────────
+api:
+  max_upload_mb: 300
+  # Processing time per second of audio, for the time estimates in the mode picker.
+  # Measured on an RTX 3060 (docs/scoring.md); "analysis" is added to every mode.
+  time_factors:
+    gpu: { fast: 0.12, medium: 0.20, slow: 0.95, analysis: 0.12 }
+    cpu: { fast: 1.40, analysis: 0.12 }
+  backing_time_seconds: 10   # decode + align the backing track
+
 # ─── Output ───────────────────────────────────────────────────────────
 export:
   chart_step_seconds: 0.05

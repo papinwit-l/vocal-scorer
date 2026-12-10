@@ -334,20 +334,23 @@ Weights and thresholds live in one config file so they're easy to tune later.
 
 | Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/api/jobs` | Upload multipart: `recording` (required), `backing` file **or** `backing_id` from the library (optional), `mode` (`fast`/`medium`/`slow`), `voice_type` (`auto`/`low`/`high`) → `{ id }` |
+| `POST` | `/api/jobs` | Upload multipart: `recording` (required), `backing` file (optional; `backing_id` from the library comes with M4b), `mode` (`fast`/`medium`/`slow`, default from config), `voice_type` (`auto`/`low`/`high`), `name` (optional) → `201 { id }`. 415 for unsupported files, 413 over 300 MB |
 | `GET` | `/api/jobs` | List past jobs (id, name, date, status, score) |
-| `GET` | `/api/jobs/{id}` | Status + stage + elapsed; full result when done |
-| `GET` | `/api/jobs/{id}/audio/{kind}` | `original` / `vocals` / `instrumental` / `backing` (supports range requests for seeking) |
+| `GET` | `/api/jobs/{id}` | Status, stage + detail, stage events with times, elapsed, queue position, available audio; full `result` when done |
+| `GET` | `/api/jobs/{id}/audio/{kind}` | `original` / `vocals` / `instrumental` / `backing` (aligned to the recording); range requests for seeking; `?download=true` for a file download |
 | `PATCH` | `/api/jobs/{id}` | Rename a take |
-| `DELETE` | `/api/jobs/{id}` | Delete take and its files |
+| `POST` | `/api/jobs/{id}/cancel` | Cancel a queued take now, or a running one at its next stage |
+| `DELETE` | `/api/jobs/{id}` | Delete take and its files (409 while running: cancel first) |
 | `POST` | `/api/backings` | Upload an original song → backing-maker job `{ id }` |
 | `GET` | `/api/backings` | Backing library: name, length, key, tempo, status |
 | `GET` | `/api/backings/{id}` | Status + stage; details when done |
 | `GET` | `/api/backings/{id}/audio/{kind}` | `instrumental` / `vocal` / `original`, `?format=wav\|mp3`, `?download=1` |
 | `PATCH` / `DELETE` | `/api/backings/{id}` | Rename / delete |
-| `GET` | `/api/system/modes` | Available modes for this PC (GPU or not) and time factors for estimates |
+| `GET` | `/api/system/modes` | Modes for this PC (GPU or CPU), default mode, labels, and seconds of processing per second of audio for estimates (`null` when a mode isn't available) |
 
-**Job stages:** `queued → converting → (aligning) → separating → analyzing_music → tracking_pitch → scoring → done | failed` (see §5.6)
+**Job stages:** `queued → converting → (aligning) → separating → analyzing_music → tracking_pitch → scoring → done | failed | cancelled` (see §5.6)
+
+**Jobs:** one background worker runs one take at a time (GPU memory). Each take is a folder `data/jobs/<id>/` with `status.json` (written atomically) and, when done, `result.json` plus playback MP3s. On restart, queued takes are resumed and interrupted ones are marked failed.
 
 ### `result.json` shape (abridged)
 
