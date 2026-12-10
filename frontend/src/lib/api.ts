@@ -70,7 +70,74 @@ export type JobDetail = JobSummary & {
   elapsed_s: number | null
   queue_position: number | null
   audio: AudioKind[]
-  result: Record<string, unknown> | null // typed with the results screen (M2 Mon 21)
+  result: Result | null
+}
+
+export type ScoreKey = 'pitch_accuracy' | 'pitch_stability' | 'in_key' | 'dynamics' | 'vibrato'
+export type Confidence = 'low' | 'medium' | 'high'
+
+/** result.json (backend pipeline/run.py). Chart data is typed with the pitch chart (M3). */
+export type Result = {
+  version: string
+  created: string
+  input: { file: string; seconds: number }
+  mode: { requested: string; used: string; note: string }
+  music: {
+    source: 'backing' | 'separated'
+    key: string
+    key_method: string
+    tuning_cents: number
+    tuning_source: string
+    tempo_bpm: number
+    beat_confidence: Confidence
+  }
+  backing: {
+    used: boolean
+    offset_ms?: number
+    match?: 'good' | 'fair' | 'not_matched'
+    match_score?: number
+    drift_ms?: number
+    coverage_pct?: number
+    key_shift?: number
+    used_for?: string[]
+    warnings?: string[]
+  }
+  total: number
+  total_with_timing: number | null
+  scores: Record<ScoreKey, number>
+  weights: Record<ScoreKey, number>
+  timing: {
+    mean_abs_ms: number
+    mean_signed_ms: number
+    onsets: number
+    random_level_ms: number
+    tempo_bpm: number
+    confidence: Confidence
+    score: number | null // null when no note starts could be measured
+  }
+  metrics: {
+    mean_abs_cents: number
+    mean_signed_cents: number
+    pct_within_25c: number
+    pct_over_40c: number
+    pct_in_key: number
+    long_notes: number
+    stability_cents_sd: number
+    vibrato_notes: number
+    vibrato_pct_of_long_notes: number
+    vibrato_hz: number | null
+    vibrato_cents: number | null
+    vocal_dynamic_range_db: number
+    vocal_vs_music_db: number
+    range: [string, string]
+    range_semitones: number
+    sung_seconds: number
+    notes: number
+  }
+  moments: { time: number; dur: number; note: string; type: 'flat' | 'sharp'; cents: number }[]
+  sections: { start: number; end: number; mean_abs_cents: number; notes: number }[]
+  tips: { strengths: string[]; improve: string[] }
+  chart: unknown
 }
 
 export type NewJob = {

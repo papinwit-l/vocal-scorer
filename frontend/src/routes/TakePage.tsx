@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { EndedView } from '../features/processing/EndedView'
 import { ProcessingView } from '../features/processing/ProcessingView'
-import { ResultsPlaceholder } from '../features/score/ResultsPlaceholder'
+import { ResultsView } from '../features/score/ResultsView'
 import { ApiError } from '../lib/api'
 import { useJob, useJobs } from '../lib/queries'
 import { buttonClass } from '../ui'
@@ -48,7 +48,11 @@ function Take({ id }: { id: string }) {
     case 'running':
       return <ProcessingView job={data} fetchedAt={job.dataUpdatedAt} estimateS={estimateS} />
     case 'done':
-      return <ResultsPlaceholder job={data} />
+      return data.result ? (
+        <ResultsView job={data} result={data.result} />
+      ) : (
+        <Message title="Result missing" text="This take finished, but its result file couldn't be read." />
+      )
     default:
       return <EndedView job={data} />
   }

@@ -145,6 +145,9 @@
   --color-plate:     var(--plate);
   --color-plate-well: var(--plate-well);
   --color-plate-ink: var(--plate-ink);
+  --color-plate-scale: var(--plate-scale);
+  --color-vu-ink:    var(--vu-ink);
+  --color-vu-ink-2:  var(--vu-ink-2);
   --color-lcd:       var(--lcd-bg);
   --color-lcd-ink:   var(--lcd-ink);
   --color-led-red:   var(--led-red);
