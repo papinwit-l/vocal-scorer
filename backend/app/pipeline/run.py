@@ -114,9 +114,11 @@ def run(
     stage("scoring")
     t3 = time.perf_counter()
     report = clean.clean(track, m, voice_type, cfg, backing_db)
-    ns = notes.segment(track, cfg)
+    hop_s = float(track.times[1] - track.times[0]) if len(track.times) > 1 else 0.0116
+    ns, tails = notes.split_tails(notes.segment(track, cfg), hop_s, cfg)
     music.refine_key(m, ns, cfg)
     res = scoring.score(track, ns, m, mus_audio, cfg)
+    res["metrics"]["tails"] = len(tails)  # release falls / scoops, not scored
     res["tips"] = tips.tips(res, m)
     res["chart"] = chart(track, ns, cfg)
     timings["scoring"] = time.perf_counter() - t3

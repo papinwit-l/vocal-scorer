@@ -1,4 +1,6 @@
 """Step 6: keep confident vocal frames and remove music bleed (scope §5.2 step 6)."""
+import warnings
+
 import numpy as np
 import librosa
 
@@ -36,6 +38,65 @@ def _auto_floor(midi: np.ndarray, cfg: dict) -> float | None:
     return None
 
 
+def _confident_frames(track: PitchTrack, loud: np.ndarray, p: dict) -> np.ndarray:
+    """Two-level voicing gate (hysteresis).
+
+    pYIN's voiced probability on a separated vocal stem sits around 0.4–0.5 most of the
+    time (reverb, leftover music), so a single 0.6 cut drops most of the singing
+    (docs/scoring.md). Here a frame above `min_voiced_prob` starts a stretch, and
+    neighbouring loud, voiced frames join it while their probability is above
+    `grow_voiced_prob` and the pitch moves less than `grow_max_step_semitones` per frame.
+    A held, steady pitch can also start a stretch (`_steady_frames`), so deep tones with
+    low pYIN confidence are kept. Stretches with neither are dropped: junk is isolated or jumps.
+    """
+    usable = track.voiced & loud & ~np.isnan(track.f0)
+    seed = usable & (track.prob > p["min_voiced_prob"])
+    if not usable.any():
+        return seed
+    midi = np.full(len(track.f0), np.nan)
+    midi[usable] = librosa.hz_to_midi(track.f0[usable])
+    # Held, steady pitch counts as singing whatever pYIN's confidence: deep and breathy
+    # tones often sit at 0.01–0.3, but noise and breath don't hold a pitch.
+    # Only near full level: leftover instruments in the stem (a piano note is steady too)
+    # sit well below the singing, real deep notes don't.
+    strong = usable & (track.rms_db > np.percentile(track.rms_db, 95) - p["steady_window_db"])
+    steady = _steady_frames(midi, strong, track.times, p)
+    seed = seed | steady
+    grow = (usable & (track.prob > p["grow_voiced_prob"])) | steady
+    # A new stretch starts wherever a frame can't join its predecessor.
+    step = np.abs(np.diff(midi, prepend=np.nan))
+    joins = grow & np.concatenate([[False], grow[:-1]]) & (step < p["grow_max_step_semitones"])
+    stretch = np.cumsum(grow & ~joins)
+    has_seed = np.zeros(stretch.max() + 1, dtype=bool)
+    has_seed[stretch[seed]] = True
+    return grow & has_seed[stretch]
+
+
+def _steady_frames(midi: np.ndarray, usable: np.ndarray, times: np.ndarray, p: dict) -> np.ndarray:
+    """Frames inside a held pitch: `steady_seconds` of unbroken usable frames whose
+    (lightly median-filtered) pitch stays within `steady_range_semitones`."""
+    hop = float(times[1] - times[0]) if len(times) > 1 else 0.0116
+    win = max(3, round(p["steady_seconds"] / hop))
+    out = np.zeros(len(midi), dtype=bool)
+    if len(midi) < win:
+        return out
+    # 5-frame median to ignore single-frame jitter, only inside usable runs.
+    pad = np.pad(np.where(usable, midi, np.nan), 2, constant_values=np.nan)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        med = np.nanmedian(np.lib.stride_tricks.sliding_window_view(pad, 5), axis=1)
+    med[~usable] = np.nan
+    win_view = np.lib.stride_tricks.sliding_window_view(med, win)
+    full = np.lib.stride_tricks.sliding_window_view(usable, win).all(axis=1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        spread = np.nanmax(win_view, axis=1) - np.nanmin(win_view, axis=1)
+    starts = np.flatnonzero(full & (spread < p["steady_range_semitones"]))
+    for k in starts:
+        out[k:k + win] = True
+    return out
+
+
 def clean(track: PitchTrack, music: Music, voice_type: str, cfg: dict,
           backing_db: np.ndarray | None = None) -> dict:
     """Fill track.keep and track.midi (tuned to the music). Returns a small report.
@@ -47,7 +108,7 @@ def clean(track: PitchTrack, music: Music, voice_type: str, cfg: dict,
     p = cfg["analysis"]["pitch"]
     v = cfg["analysis"]["voice_type"]
     loud = track.rms_db > (np.percentile(track.rms_db, 95) - p["loudness_window_db"])
-    keep = track.voiced & (track.prob > p["min_voiced_prob"]) & loud & ~np.isnan(track.f0)
+    keep = _confident_frames(track, loud, p)
 
     raw_midi = np.full_like(track.f0, np.nan)
     raw_midi[keep] = librosa.hz_to_midi(track.f0[keep])
