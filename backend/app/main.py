@@ -30,8 +30,13 @@ class SPAStaticFiles(StaticFiles):
         try:
             return await super().get_response(path, scope)
         except StarletteHTTPException as exc:
-            is_file = "." in path.rsplit("/", 1)[-1]  # missing assets stay 404
-            if exc.status_code != 404 or is_file or path == "api" or path.startswith("api/"):
+            # Decide on the request path as sent, not StaticFiles' normalised one:
+            # /api/jobs/..%2F..%2Fx normalises to "x" and must still be a 404.
+            requested = scope.get("path", "")
+            is_api = requested == "/api" or requested.startswith("/api/")
+            parts = requested.split("/")
+            is_file = "." in parts[-1]  # missing assets stay 404
+            if exc.status_code != 404 or is_api or is_file or ".." in parts:
                 raise
             return await super().get_response("index.html", scope)
 
