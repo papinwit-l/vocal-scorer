@@ -6,13 +6,14 @@ import { Tips } from '../insights/Tips'
 import { MomentList } from '../moments/MomentList'
 import { SectionStrip } from '../moments/SectionStrip'
 import { Console } from './Console'
+import { PitchChart } from '../pitch-chart/PitchChart'
 import { usePlayer, type Stem } from '../player/playerStore'
 import { Transport } from '../player/Transport'
 import { usePlayerKeys } from '../player/usePlayerKeys'
 import { MeterBridge } from './MeterBridge'
 
 
-/** Results for a finished take (scope §8, screen 3). The pitch chart joins in M3. */
+/** Results for a finished take (scope §8, screen 3). */
 export function ResultsView({ job, result }: { job: JobDetail; result: Result }) {
   const [timingOn, setTimingOn] = useState(false) // remembered per take + globally in M4
   const load = usePlayer((s) => s.load)
@@ -52,7 +53,7 @@ export function ResultsView({ job, result }: { job: JobDetail; result: Result })
       <Console>
         <MeterBridge result={result} timingOn={timingOn} onTimingChange={setTimingOn} />
         <div className="px-[22px] pt-[18px] pb-[22px]">
-          {/* Pitch chart joins here (M3 Thu 24) */}
+          <PitchChart result={result} />
           <Transport moments={result.moments} />
         </div>
       </Console>

@@ -122,3 +122,43 @@ The four-mode runs above reused the **MP3 playback stems** (`--stems-from` on a 
 - **In key is fragile:** MP3 encoding moved tuning by 1 c and In key by 4.8 points while dynamics and vibrato didn't change. Many notes sit near the in-key rounding edge; check that threshold first on calibration day.
 - For experiments with `--stems-from`, keep WAV stems (`--keep-wav`) so results match the app.
 
+---
+
+## Open issue: detection misses most of the singing (2026-12-11, must fix)
+
+Found with the M3 pitch chart on the baseline take. **Not acceptable: the whole vocal must be detected, not just parts of it.** Fix before calibration, on its own branch (`fix/detection`).
+
+### 1. Confidence gate drops ~60% of the singing (main cause)
+`clean.py` keeps a frame only if pYIN's voiced probability is > 0.6 (`analysis.pitch.min_voiced_prob`). On a separated vocal stem pYIN's confidence sits around 0.4–0.5 most of the time (reverb, leftover music), so:
+
+| | Seconds |
+|---|---|
+| Loud (within 30 dB of the loudest) and voiced | 145.3 |
+| Kept (probability > 0.6) | **54.1 (37%)** |
+
+Similar across the whole range (B2–D4 and above: ~40% kept); low notes under B2 only 12% (e.g. the G2–A2 phrase at 0:09–0:11 disappears completely).
+
+**Planned fix: two-level (hysteresis) gate.** A frame > 0.6 starts a stretch; neighbouring frames join while probability > a lower level and the pitch moves smoothly (< 1 semitone per frame). Junk is isolated or jumps, so it doesn't attach. First measurement on the baseline take:
+
+| Rule | Kept | 0:08.5–0:12.5 |
+|---|---|---|
+| > 0.6 only (now) | 54 s | 55 frames |
+| seed > 0.6, grow while > 0.3 | 75 s | 111 frames |
+| seed > 0.6, grow while > 0.15 | 87 s (+60%) | 154 frames |
+
+Added frames move smoothly (median 11 c per frame vs 4 c), consistent with singing.
+
+### 2. Note splitting loses wide vibrato and merges legato steps
+`notes.py` joins a frame while it is within 0.7 semitone of the median of the last ~90 ms.
+- Wide vibrato (±56–88 c at 5–6 Hz, measured on the baseline take) crosses that limit every cycle; the pieces are < 120 ms and are dropped. Five held notes (0:28.9, 0:32.4, 0:43.7, 0:53.5, 1:00.6; 3.7 s) were missing. At ±88 c pYIN also keeps only the vibrato peaks, so a raw median centre is off by ~40 c.
+- A smooth legato step (C4 → C♯4) is followed by the running median and merged into one note.
+
+**Planned fix (prototyped and tested):** decide boundaries on a centred ~0.2 s average (one vibrato cycle) compared against the note's centre over its last 1 s; bridge dropouts ≤ 80 ms; centre = median of the averaged line over the core; `core` keeps the raw pitch (short gaps filled linearly) for stability/vibrato. New tests: vibrato ±56/±70/±88 c → one note; legato semitone step (with and without vibrato) → two notes. All 14 note tests pass. On the baseline take: 115 → 136 notes, unscored pitch 50% → 28%, vibrato measured on 18 notes (±31 c) instead of 7 (±23 c).
+
+### 3. In key scale is too steep for the recovered notes
+With fix 2 only, In key moves 86% → 75.5% of singing time (many recovered notes are F3/G3, outside the detected B major; the track is tuned +39 c, almost between semitones), and the 98% → 100 / 75% → 0 scale turns that into 47.8 → 2.2 (total 58.8 → 50.1). Check the scale, and the key/tuning for this take, together with fixes 1–2.
+
+### Done when
+- Baseline take: most of the loud, voiced singing is kept and drawn as notes; no audible sung phrase is missing from the chart.
+- Piano-cover take: scores still agree with the subtraction reference (79.1, see "Backing-track path").
+- `test_notes.py` (incl. the new cases) and `test_baseline.py` pass; baseline numbers and this file updated.

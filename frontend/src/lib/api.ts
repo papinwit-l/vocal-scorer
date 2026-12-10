@@ -140,7 +140,16 @@ export type Result = {
   moments: Moment[]
   sections: { start: number; end: number; mean_abs_cents: number; notes: number }[]
   tips: { strengths: string[]; improve: string[] }
-  chart: unknown
+  chart: ChartData
+}
+
+export type ChartNote = { start: number; end: number; target: number; name: string; cents: number }
+
+/** Pitch in MIDI numbers relative to the track's tuning (60 = C4 as the track hears it). */
+export type ChartData = {
+  pitch: [number, number | null][] // [time s, MIDI or null when silent], ~0.05 s apart
+  notes: ChartNote[]
+  vocal_envelope: [number, number][] // [time s, dB]
 }
 
 export type NewJob = {
