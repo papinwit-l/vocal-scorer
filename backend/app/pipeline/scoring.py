@@ -82,9 +82,12 @@ def score(track: PitchTrack, notes: list[Note], music: Music, music_audio: np.nd
                 ext = (np.percentile(detr, 90) - np.percentile(detr, 10)) / 2
                 if ext > 15:
                     is_vib = True
-                    rates.append(float(freqs[band][np.argmax(spec[band])]))
+                    rate = float(freqs[band][np.argmax(spec[band])])
+                    rates.append(rate)
                     exts.append(float(ext))
-                    k = max(1, int(0.15 * fr))
+                    # Stability of a vibrato note = how much its centre moves: average over whole
+                    # cycles at this note's own rate (fixed 150 ms blocks caught part of each swing).
+                    k = max(1, int(round(fr / rate)))
                     means = [np.mean(core[q:q + k]) for q in range(0, len(core) - k + 1, k)]
                     stab.append(float(np.std(means)) if len(means) > 1 else 0.0)
         if not is_vib:

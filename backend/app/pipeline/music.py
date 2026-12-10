@@ -99,11 +99,16 @@ def refine_key(m: Music, notes: list, cfg: dict) -> None:
 
     Candidates are keys whose music fit is within `key_margin` of the best. Each gets
     music_fit + melody_weight × melody_fit, where the melody histogram uses notes rounded after
-    removing the singer's overall offset (so a flat singer doesn't shift the pitch classes).
+    removing the singer's overall offset (so a flat singer doesn't shift the pitch classes),
+    from held notes (≥ `melody_min_note_seconds`) when there are at least 10.
     Separated instrumentals can't settle the key alone: leftover voice biases them toward the
     sung notes, and clean ones may favour a neighbouring key (found in M1, docs/scoring.md).
     """
     k_cfg = cfg["analysis"]["key"]
+    # Held notes only: slides and runs chop into short pieces on every semitone, which
+    # blurs the pitch-class histogram (baseline take, deep-tone fix 2026-12-11).
+    held = [x for x in notes if x.dur >= k_cfg["melody_min_note_seconds"]]
+    notes = held if len(held) >= 10 else notes
     if len(notes) < 10 or not m.key_candidates:
         return
     dur = np.array([x.dur for x in notes])

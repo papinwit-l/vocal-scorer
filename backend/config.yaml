@@ -54,7 +54,12 @@ analysis:
     fmax_hz: 1100
     resolution: 0.1          # semitones (pYIN grid; finer grids break its tracking)
     refine_max_semitones: 0.5  # use YIN's interpolated pitch where it agrees with pYIN
-    min_voiced_prob: 0.6
+    min_voiced_prob: 0.6     # a frame this confident starts a stretch of singing...
+    grow_voiced_prob: 0.15   # ...and neighbours join while above this (two-level gate, clean.py)
+    grow_max_step_semitones: 1.0  # ...and the pitch moves less than this per frame
+    steady_seconds: 0.15     # a held pitch this long (within the range below) also starts a stretch:
+    steady_range_semitones: 1.0  # deep or breathy tones rarely reach 0.6
+    steady_window_db: 18     # ...but only this close to the loudest singing (instrument leftovers are quieter)
     loudness_window_db: 30   # keep frames within 30 dB of the loudest 5%
   voice_type:
     low_floor_midi: 45.6     # just below A#2 (~117 Hz)
@@ -68,14 +73,25 @@ analysis:
     min_silent_seconds: 8    # otherwise fall back to the whole track
   notes:
     min_duration: 0.12       # seconds
-    join_semitones: 0.7      # max jump between frames inside one note
+    smooth_seconds: 0.2      # centred average over ~1 vibrato cycle, used only to find note boundaries
+    center_seconds: 1.0      # a note's settled centre = median of its last 1 s (smoothed)
+    join_semitones: 0.7      # a frame stays in the note while the smoothed line is this close to the centre
+    bridge_seconds: 0.08     # short dropouts inside a note (wide vibrato extremes) don't end it
     core: [0.20, 0.85]       # measure the middle of each note (skip scoops/releases)
     long_note: 0.35          # seconds, for stability
     vibrato_min_note: 0.5    # seconds
     range_percentiles: [3, 99]
+    range_margin_semitones: 7  # drop notes this far beyond the 3–99% range (octave errors are 12 off)
+    # Release falls / lifts at phrase ends and scoops at phrase starts: phrasing, not notes
+    tail_max_seconds: 0.3    # shorter than this...
+    tail_max_gap: 0.1        # ...attached to the held note (gap ≤ this)...
+    tail_min_held: 0.3       # ...which is at least this long...
+    tail_min_slope: 3.0      # ...and the pitch slides (≥ 3 semitones/s)...
+    tail_min_span: 0.5       # ...or moves ≥ 0.5 semitone within the piece
   key:
     margin: 0.10             # keys within this music-fit distance of the best are candidates
     melody_weight: 0.5       # combined = music fit + 0.5 × melody fit
+    melody_min_note_seconds: 0.3  # melody vote counts held notes only (slides chop into short pieces)
   sections_seconds: 30
 
 # ─── Scoring ──────────────────────────────────────────────────────────
@@ -90,7 +106,7 @@ scoring:
   # Linear maps: value at "best" → 100, value at "worst" → 0
   pitch_accuracy_cents: { best: 10, worst: 40 }
   pitch_stability_cents: { best: 8, worst: 35 }
-  key_out_of_key_pct: { best: 2, worst: 25 }
+  key_out_of_key_pct: { best: 2, worst: 50 }  # was 25: 75% in key read 0 (softened 2026-12-11; calibrate)
   dynamics_range_db: { ideal: [12, 25], penalty_per_db: 8 }
   dynamics_balance_iqr_db: { best: 4, worst: 14 }
   vibrato_rate_hz: { ideal: [5, 7], penalty_per_hz: 40 }
