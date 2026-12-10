@@ -35,21 +35,23 @@ export default function HomePage() {
   const mode = modes.data ? resolveMode(modes.data, pickedMode) : undefined
   const ready = !!recording && !recordingError && !backingError && info.status === 'ready' && !!mode
 
+  const estimateS =
+    modes.data && mode && duration != null ? estimateSeconds(modes.data, mode, duration, !!backing) : null
+
   const hint = (() => {
     if (!recording) return 'Add a recording to start'
     if (recordingError || backingError) return 'Fix the file above to continue'
     if (info.status === 'loading') return 'Reading the recording…'
     if (!modes.data || !mode || duration == null) return 'Waiting for the backend…'
-    const est = estimateSeconds(modes.data, mode, duration, !!backing)
     const label = modes.data.modes.find((m) => m.id === mode)?.label
-    return est == null ? label : `${label} · ${formatEstimate(est)}`
+    return estimateS == null ? label : `${label} · ${formatEstimate(estimateS)}`
   })()
 
   const submit = () => {
     if (!ready || !recording) return
     createJob.mutate(
       { recording, backing, mode, voiceType },
-      { onSuccess: ({ id }) => navigate(`/takes/${id}`) },
+      { onSuccess: ({ id }) => navigate(`/takes/${id}`, { state: { estimateS: estimateS ?? undefined } }) },
     )
   }
 

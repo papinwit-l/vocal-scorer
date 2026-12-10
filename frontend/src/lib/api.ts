@@ -50,6 +50,29 @@ export type JobSummary = {
   duration_s: number | null
 }
 
+export type AudioKind = 'original' | 'vocals' | 'instrumental' | 'backing'
+
+export type StageEvent = { stage: Stage; detail: string; at: number } // at = seconds since start
+
+export type JobDetail = JobSummary & {
+  stage_detail: string
+  events: StageEvent[]
+  started: number | null // unix seconds
+  finished: number | null
+  error: string | null
+  request: {
+    mode: ModeId | null // null = the PC's default mode
+    voice_type: VoiceType
+    recording_name: string
+    has_backing: boolean
+    backing_name: string | null
+  }
+  elapsed_s: number | null
+  queue_position: number | null
+  audio: AudioKind[]
+  result: Record<string, unknown> | null // typed with the results screen (M2 Mon 21)
+}
+
 export type NewJob = {
   recording: File
   backing?: File | null
@@ -98,4 +121,14 @@ export async function createJob(job: NewJob): Promise<{ id: string }> {
   const res = await fetch('/api/jobs', { method: 'POST', body: form })
   if (!res.ok) throw await errorFrom(res)
   return res.json() as Promise<{ id: string }>
+}
+
+export const getJob = (id: string, signal?: AbortSignal) =>
+  getJson<JobDetail>(`/api/jobs/${encodeURIComponent(id)}`, signal)
+
+/** Cancel a queued take now, or a running one at its next stage. */
+export async function cancelJob(id: string): Promise<JobSummary> {
+  const res = await fetch(`/api/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST' })
+  if (!res.ok) throw await errorFrom(res)
+  return res.json() as Promise<JobSummary>
 }

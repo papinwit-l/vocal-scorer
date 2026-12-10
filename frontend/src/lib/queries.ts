@@ -1,5 +1,5 @@
 import { QueryClient, useMutation, useQuery } from '@tanstack/react-query'
-import { createJob, getHealth, getModes, listJobs } from './api'
+import { ApiError, cancelJob, createJob, getHealth, getJob, getModes, listJobs } from './api'
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -48,6 +48,25 @@ export function useJobs() {
 export function useCreateJob() {
   return useMutation({
     mutationFn: createJob,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['jobs'] }),
+  })
+}
+
+const ACTIVE = new Set(['queued', 'running'])
+
+/** One take. Polls every second while it's queued or running. */
+export function useJob(id: string) {
+  return useQuery({
+    queryKey: ['jobs', id],
+    queryFn: ({ signal }) => getJob(id, signal),
+    retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 1,
+    refetchInterval: (query) => (query.state.data && ACTIVE.has(query.state.data.status) ? 1000 : false),
+  })
+}
+
+export function useCancelJob(id: string) {
+  return useMutation({
+    mutationFn: () => cancelJob(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['jobs'] }),
   })
 }

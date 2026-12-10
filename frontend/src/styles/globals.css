@@ -164,6 +164,11 @@
   --radius-ctl:   var(--radius-sm);
 
   --ease-needle: var(--ease-needle);
+
+  --animate-lamp: lamp 1s ease-in-out infinite;
+  @keyframes lamp {
+    50% { background-color: var(--tune); box-shadow: 0 0 12px var(--tune); }
+  }
 }
 
 /* 5. Base ------------------------------------------------------------------ */
