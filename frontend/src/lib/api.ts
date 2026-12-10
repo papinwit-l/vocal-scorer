@@ -73,6 +73,8 @@ export type JobDetail = JobSummary & {
   result: Result | null
 }
 
+export type Moment = { time: number; dur: number; note: string; type: 'flat' | 'sharp' | 'unsteady'; cents: number }
+
 export type ScoreKey = 'pitch_accuracy' | 'pitch_stability' | 'in_key' | 'dynamics' | 'vibrato'
 export type Confidence = 'low' | 'medium' | 'high'
 
@@ -94,7 +96,7 @@ export type Result = {
   backing: {
     used: boolean
     offset_ms?: number
-    match?: 'good' | 'fair' | 'not_matched'
+    match?: 'good' | 'fair' | 'none'
     match_score?: number
     drift_ms?: number
     coverage_pct?: number
@@ -134,7 +136,8 @@ export type Result = {
     sung_seconds: number
     notes: number
   }
-  moments: { time: number; dur: number; note: string; type: 'flat' | 'sharp'; cents: number }[]
+  /** Up to 15, in time order. Flat/sharp: cents off the note. Unsteady: cents of wobble. */
+  moments: Moment[]
   sections: { start: number; end: number; mean_abs_cents: number; notes: number }[]
   tips: { strengths: string[]; improve: string[] }
   chart: unknown

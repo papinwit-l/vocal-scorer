@@ -40,3 +40,14 @@ export function ordinal(n: number): string {
   const suffix = tens >= 11 && tens <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'
   return `${n}${suffix}`
 }
+
+/** "C#4" → "C♯4", "between D3 and D#3" → "between D3 and D♯3" */
+export function prettyNote(name: string): string {
+  return name.replace(/#/g, '♯')
+}
+
+/** -45 → "−45 c", 38 → "+38 c" */
+export function formatCents(cents: number): string {
+  const c = Math.round(cents)
+  return `${c > 0 ? '+' : c < 0 ? '−' : '±'}${Math.abs(c)} c`
+}

@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import type { JobDetail, Result } from '../../lib/api'
-import { formatDate, formatTime } from '../../lib/format'
+import { formatCents, formatDate, formatTime, prettyNote } from '../../lib/format'
+import { BackingReport } from '../insights/BackingReport'
+import { Tips } from '../insights/Tips'
+import { MomentList } from '../moments/MomentList'
+import { SectionStrip } from '../moments/SectionStrip'
 import { Console } from './Console'
 import { MeterBridge } from './MeterBridge'
 
-const signedCents = (c: number) => `${c > 0 ? '+' : c < 0 ? '−' : '±'}${Math.abs(Math.round(c))} c`
-const prettyNote = (n: string) => n.replace('#', '♯')
 
-/** Results for a finished take (scope §8, screen 3). Chart, player and moments follow in M2 Tue 22 / M3. */
+/** Results for a finished take (scope §8, screen 3). Pitch chart and player join in M3. */
 export function ResultsView({ job, result }: { job: JobDetail; result: Result }) {
   const [timingOn, setTimingOn] = useState(false) // remembered per take + globally in M4
 
@@ -21,8 +23,8 @@ export function ResultsView({ job, result }: { job: JobDetail; result: Result })
         <h1 className="break-words">{job.name}</h1>
         <dl className="num mt-2.5 flex flex-wrap gap-x-5.5 gap-y-1.5 text-sm text-ink-2">
           <Meta label="Mode" value={`${mode}${result.backing.used ? ' · with backing' : ''}`} title={modeNote || undefined} />
-          <Meta label="Key" value={result.music.key.replace('#', '♯')} />
-          <Meta label="Track tuning" value={signedCents(result.music.tuning_cents)} hint="vs A440" />
+          <Meta label="Key" value={prettyNote(result.music.key)} />
+          <Meta label="Track tuning" value={formatCents(result.music.tuning_cents)} hint="vs A440" />
           <Meta label="Range" value={`${prettyNote(result.metrics.range[0])} – ${prettyNote(result.metrics.range[1])}`} />
           <Meta label="Tempo" value={`${Math.round(result.music.tempo_bpm)} BPM`} />
           <Meta label="Length" value={formatTime(result.input.seconds)} />
@@ -33,6 +35,18 @@ export function ResultsView({ job, result }: { job: JobDetail; result: Result })
       <Console>
         <MeterBridge result={result} timingOn={timingOn} onTimingChange={setTimingOn} />
       </Console>
+
+      <div className="mt-11">
+        <SectionStrip sections={result.sections} duration={result.input.seconds} />
+      </div>
+
+      <div className="mt-11 grid gap-14 lg:grid-cols-[1.1fr_1fr]">
+        <MomentList moments={result.moments} />
+        <div className="grid content-start gap-4">
+          <Tips tips={result.tips} />
+          <BackingReport result={result} hadBacking={job.request.has_backing} />
+        </div>
+      </div>
     </div>
   )
 }
