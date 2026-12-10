@@ -350,3 +350,27 @@
     0 6px 18px rgb(0 0 0 / .35);
   color: var(--vu-ink);
 }
+
+/* Master volume slider in the console transport: amber fill up to --pct */
+@utility volume {
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--tune) var(--pct, 80%), var(--rule) var(--pct, 80%));
+  cursor: pointer;
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--ink);
+    box-shadow: 0 0 6px rgb(236 232 223 / 0.6);
+  }
+  &::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+}

@@ -17,9 +17,9 @@ __pycache__/
 htmlcov/
 
 # Test audio: keep the folder, ignore large clips
-backend/tests/fixtures/*.mp3
-backend/tests/fixtures/*.wav
-backend/tests/fixtures/*.m4a
+backend/tests/fixtures/**/*.mp3
+backend/tests/fixtures/**/*.wav
+backend/tests/fixtures/**/*.m4a
 !backend/tests/fixtures/.gitkeep
 
 # PyInstaller (phase 2 sidecar builds)

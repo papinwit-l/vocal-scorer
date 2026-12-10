@@ -140,7 +140,16 @@ export type Result = {
   moments: Moment[]
   sections: { start: number; end: number; mean_abs_cents: number; notes: number }[]
   tips: { strengths: string[]; improve: string[] }
-  chart: unknown
+  chart: ChartData
+}
+
+export type ChartNote = { start: number; end: number; target: number; name: string; cents: number }
+
+/** Pitch in MIDI numbers relative to the track's tuning (60 = C4 as the track hears it). */
+export type ChartData = {
+  pitch: [number, number | null][] // [time s, MIDI or null when silent], ~0.05 s apart
+  notes: ChartNote[]
+  vocal_envelope: [number, number][] // [time s, dB]
 }
 
 export type NewJob = {
@@ -192,6 +201,10 @@ export async function createJob(job: NewJob): Promise<{ id: string }> {
   if (!res.ok) throw await errorFrom(res)
   return res.json() as Promise<{ id: string }>
 }
+
+/** Stream URL for one stem of a take (range requests supported, so seeking is cheap). */
+export const audioUrl = (id: string, kind: AudioKind) =>
+  `/api/jobs/${encodeURIComponent(id)}/audio/${kind}`
 
 export const getJob = (id: string, signal?: AbortSignal) =>
   getJson<JobDetail>(`/api/jobs/${encodeURIComponent(id)}`, signal)
