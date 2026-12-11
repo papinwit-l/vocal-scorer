@@ -73,7 +73,15 @@ export type JobDetail = JobSummary & {
   result: Result | null
 }
 
-export type Moment = { time: number; dur: number; note: string; type: 'flat' | 'sharp' | 'unsteady'; cents: number }
+export type Moment = {
+  time: number
+  dur: number
+  note: string
+  type: 'flat' | 'sharp' | 'unsteady'
+  cents: number
+  /** Also unsteady: ± cents of wobble, on a flat/sharp moment (one row per note). */
+  wobble?: number
+}
 
 export type ScoreKey = 'pitch_accuracy' | 'pitch_stability' | 'in_key' | 'dynamics' | 'vibrato'
 export type Confidence = 'low' | 'medium' | 'high'

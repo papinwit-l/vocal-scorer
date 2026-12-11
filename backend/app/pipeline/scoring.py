@@ -165,21 +165,29 @@ def score(track: PitchTrack, notes: list[Note], music: Music, music_audio: np.nd
     total_t = total * (1 - tw) + (timing["score"] or 0) * tw if timing["score"] is not None else None
 
     # ── Moments to work on ──
+    # One per note: its pitch problem (flat/sharp) if any, else "unsteady". A note that is
+    # both off and unsteady keeps one row, with the wobble attached (`wobble`, cents).
+    off = {id(x) for x in notes if x.dur >= s["problem_note_min_seconds"] and abs(x.cents) > s["problem_note_cents"]}
+    wobbly = {id(x) for x in long_notes if getattr(x, "stability", 0) > s["unstable_note_cents"]}
     moments = []
     for x in notes:
-        if x.dur >= s["problem_note_min_seconds"] and abs(x.cents) > s["problem_note_cents"]:
-            name = note_name(x.target)
-            if abs(x.cents) >= s["ambiguous_cents"]:
-                other = note_name(x.target + (1 if x.cents > 0 else -1))
-                lo_n, hi_n = sorted([name, other], key=lambda n: librosa.note_to_midi(n))
-                name = f"between {lo_n} and {hi_n}"
-            moments.append({"time": round(x.start, 2), "dur": round(x.dur, 2), "note": name,
-                            "type": "sharp" if x.cents > 0 else "flat", "cents": round(x.cents)})
-    for x in long_notes:
-        if getattr(x, "stability", 0) > s["unstable_note_cents"]:
-            moments.append({"time": round(x.start, 2), "dur": round(x.dur, 2), "note": note_name(x.target),
-                            "type": "unsteady", "cents": round(x.stability)})  # type: ignore[attr-defined]
-    moments.sort(key=lambda p: -abs(p["cents"]) * p["dur"])
+        if id(x) not in off and id(x) not in wobbly:
+            continue
+        name = note_name(x.target)
+        if id(x) in off and abs(x.cents) >= s["ambiguous_cents"]:
+            other = note_name(x.target + (1 if x.cents > 0 else -1))
+            lo_n, hi_n = sorted([name, other], key=lambda n: librosa.note_to_midi(n))
+            name = f"between {lo_n} and {hi_n}"
+        stab = round(float(getattr(x, "stability", 0)))
+        if id(x) in off:
+            mo = {"time": round(x.start, 2), "dur": round(x.dur, 2), "note": name,
+                  "type": "sharp" if x.cents > 0 else "flat", "cents": round(x.cents)}
+            if id(x) in wobbly:
+                mo["wobble"] = stab
+        else:
+            mo = {"time": round(x.start, 2), "dur": round(x.dur, 2), "note": name, "type": "unsteady", "cents": stab}
+        moments.append(mo)
+    moments.sort(key=lambda p: -(abs(p["cents"]) + p.get("wobble", 0)) * p["dur"])
     moments = sorted(moments[:15], key=lambda p: p["time"])
 
     # ── Sections ──

@@ -98,7 +98,7 @@ function MasterVolume() {
   )
 }
 
-function Scrub({ moments }: { moments: Moment[] }) {
+export function Scrub({ moments, label = 'Position' }: { moments: Moment[]; label?: string }) {
   const time = usePlayer((s) => s.time)
   const duration = usePlayer((s) => s.duration)
   const seek = usePlayer((s) => s.seek)
@@ -138,7 +138,7 @@ function Scrub({ moments }: { moments: Moment[] }) {
       ref={ref}
       role="slider"
       tabIndex={0}
-      aria-label="Position"
+      aria-label={label}
       aria-valuemin={0}
       aria-valuemax={Math.round(duration)}
       aria-valuenow={Math.round(time)}

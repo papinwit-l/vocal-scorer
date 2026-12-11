@@ -81,3 +81,10 @@ def test_release_falls_are_not_scored(result):
     assert result["metrics"]["tails"] >= 15
     for t in (52.1, 75.1, 157.4):
         assert not any(n["start"] <= t <= n["end"] and n["end"] - n["start"] < 0.3 for n in result["chart"]["notes"])
+
+
+def test_one_moment_per_note(result):
+    # A note that is both off pitch and unsteady is one row with its wobble attached.
+    times = [m["time"] for m in result["moments"]]
+    assert len(times) == len(set(times))
+    assert any(m.get("wobble") for m in result["moments"])

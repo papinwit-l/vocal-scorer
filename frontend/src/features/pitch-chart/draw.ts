@@ -143,7 +143,10 @@ export function draw(
     for (const mo of visible) {
       const x = s.x(mo.time) + 8
       if (x <= labelEnd) continue
-      const label = mo.type === 'unsteady' ? `${prettyNote(mo.note)} ±${Math.round(mo.cents)} c` : `${prettyNote(mo.note)} ${formatCents(mo.cents)}`
+      const label =
+        mo.type === 'unsteady'
+          ? `${prettyNote(mo.note)} ±${Math.round(mo.cents)} c`
+          : `${prettyNote(mo.note)} ${formatCents(mo.cents)}${mo.wobble ? ' ≈' : ''}`
       const tw = ctx.measureText(label).width
       ctx.fillStyle = 'rgba(11,10,9,0.8)'
       ctx.beginPath()

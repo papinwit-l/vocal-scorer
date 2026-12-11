@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { JobDetail, Result } from '../../lib/api'
 import { formatCents, formatDate, formatTime, prettyNote } from '../../lib/format'
 import { BackingReport } from '../insights/BackingReport'
@@ -8,7 +8,9 @@ import { SectionStrip } from '../moments/SectionStrip'
 import { Console } from './Console'
 import { PitchChart } from '../pitch-chart/PitchChart'
 import { usePlayer, type Stem } from '../player/playerStore'
+import { MiniTransport } from '../player/MiniTransport'
 import { Transport } from '../player/Transport'
+import { useScrolledPast } from '../player/useScrolledPast'
 import { usePlayerKeys } from '../player/usePlayerKeys'
 import { MeterBridge } from './MeterBridge'
 
@@ -26,6 +28,12 @@ export function ResultsView({ job, result }: { job: JobDetail; result: Result })
     return unload
   }, [job.id, stemsKey, result.input.seconds, load, unload])
   usePlayerKeys()
+  const transportRef = useRef<HTMLDivElement>(null)
+  const transportGone = useScrolledPast(transportRef)
+  const showConsole = () => {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    transportRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
+  }
 
   const activeMoment = usePlayer((s) =>
     s.time > 0 ? result.moments.findIndex((m) => s.time >= m.time - 1 && s.time <= m.time + m.dur + 0.5) : -1,
@@ -35,7 +43,7 @@ export function ResultsView({ job, result }: { job: JobDetail; result: Result })
   const modeNote = result.mode.requested !== result.mode.used ? result.mode.note : ''
 
   return (
-    <div>
+    <div className="pb-16">
       <header className="mb-7.5">
         <p className="eyebrow mb-2">Take · {formatDate(job.created)}</p>
         <h1 className="break-words">{job.name}</h1>
@@ -54,7 +62,9 @@ export function ResultsView({ job, result }: { job: JobDetail; result: Result })
         <MeterBridge result={result} timingOn={timingOn} onTimingChange={setTimingOn} />
         <div className="px-[22px] pt-[18px] pb-[22px]">
           <PitchChart result={result} />
-          <Transport moments={result.moments} />
+          <div ref={transportRef}>
+            <Transport moments={result.moments} />
+          </div>
         </div>
       </Console>
 
@@ -69,6 +79,8 @@ export function ResultsView({ job, result }: { job: JobDetail; result: Result })
           <BackingReport result={result} hadBacking={job.request.has_backing} />
         </div>
       </div>
+
+      <MiniTransport visible={transportGone} moments={result.moments} onShowConsole={showConsole} />
     </div>
   )
 }
