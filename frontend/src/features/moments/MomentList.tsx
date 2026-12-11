@@ -38,6 +38,7 @@ export function MomentList({ moments, onSeek, activeIndex = -1 }: Props) {
                 <span className={cx('num', k.cls)}>
                   {m.type === 'unsteady' ? `±${Math.round(m.cents)} c wobble` : formatCents(m.cents)}
                   <span className="text-ink-3"> · {k.word} for {m.dur.toFixed(1)} s</span>
+                  {m.wobble ? <span className="text-tune-ink"> · also ±{Math.round(m.wobble)} c wobble</span> : null}
                 </span>
               </>
             )

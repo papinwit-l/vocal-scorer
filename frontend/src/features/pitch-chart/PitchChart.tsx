@@ -29,6 +29,8 @@ export function PitchChart({ result }: { result: Result }) {
   const frame = useRef(0)
   const [follow, setFollow] = useState(true)
   const [spanLabel, setSpanLabel] = useState(() => Math.min(DEFAULT_SPAN, duration))
+  const fitted = spanLabel >= duration - 0.01
+  const closest = spanLabel <= Math.min(MIN_SPAN, duration) + 0.01
 
   useEffect(() => {
     followRef.current = follow
@@ -179,16 +181,19 @@ export function PitchChart({ result }: { result: Result }) {
           </div>
           <div className="flex items-center gap-1.5">
             <span className="num mr-1 text-[11px] text-ink-3">{formatTime(spanLabel)} shown</span>
-            <Tooltip content="Zoom out (Ctrl + wheel)">
-              <button type="button" aria-label="Zoom out" onClick={() => zoom(1 / ZOOM)} className={TOOL}>−</button>
+            <Tooltip content={fitted ? 'Already showing the whole take' : 'Zoom out (Ctrl + wheel)'}>
+              <button type="button" aria-label="Zoom out" disabled={fitted} onClick={() => zoom(1 / ZOOM)} className={TOOL}>−</button>
             </Tooltip>
-            <Tooltip content="Zoom in (Ctrl + wheel)">
-              <button type="button" aria-label="Zoom in" onClick={() => zoom(ZOOM)} className={TOOL}>+</button>
+            <Tooltip content={closest ? 'Zoomed in as far as it goes' : 'Zoom in (Ctrl + wheel)'}>
+              <button type="button" aria-label="Zoom in" disabled={closest} onClick={() => zoom(ZOOM)} className={TOOL}>+</button>
             </Tooltip>
-            <Tooltip content="Show the whole song">
-              <button type="button" onClick={() => setView(0, duration)} className={`${TOOL} w-auto px-2.5 text-xs`}>Fit</button>
+            <Tooltip content={fitted ? 'Already showing the whole take' : 'Zoom out to show the whole take. You can zoom in again after.'}>
+              <button type="button" disabled={fitted} onClick={() => setView(0, duration)} className={`${TOOL} w-auto px-2.5 text-xs`}>Fit</button>
             </Tooltip>
-            <Tooltip align="end" content="Keep the playhead in view while playing">
+            <Tooltip
+              align="end"
+              content={follow ? 'Follow is on: the chart keeps the playhead in view while playing. Click to turn off.' : 'Follow is off: the chart stays where you put it. Click to keep the playhead in view while playing.'}
+            >
               <button
                 type="button"
                 aria-pressed={follow}
@@ -219,7 +224,7 @@ export function PitchChart({ result }: { result: Result }) {
 }
 
 const TOOL =
-  'grid h-[30px] w-[30px] place-items-center rounded-[4px] border border-rule bg-panel text-ink-2 hover:text-ink'
+  'grid h-[30px] w-[30px] place-items-center rounded-[4px] border border-rule bg-panel text-ink-2 hover:text-ink disabled:cursor-default disabled:opacity-40 disabled:hover:text-ink-2'
 
 function Swatch({ cls, text }: { cls: string; text: string }) {
   return (

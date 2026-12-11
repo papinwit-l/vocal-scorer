@@ -32,7 +32,8 @@ export function Tooltip({ content, align = 'center', children }: Props) {
           'shadow-[0_6px_18px_rgb(0_0_0/0.45)] ring-1 ring-white/10',
           'invisible opacity-0 transition-opacity duration-150',
           'group-hover/tip:visible group-hover/tip:opacity-100 group-hover/tip:delay-300',
-          'group-focus-within/tip:visible group-focus-within/tip:opacity-100',
+          // keyboard focus only: a mouse click shouldn't leave the tooltip up
+          'group-has-[:focus-visible]/tip:visible group-has-[:focus-visible]/tip:opacity-100',
           ALIGN[align],
         )}
       >

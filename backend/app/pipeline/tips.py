@@ -42,7 +42,7 @@ def tips(res: dict, music: Music) -> dict:
         if worst["mean_abs_cents"] > m["mean_abs_cents"] + 5:
             improve.append(f"{_fmt_time(worst['start'])}–{_fmt_time(worst['end'])} is your least accurate section "
                            f"({worst['mean_abs_cents']:.0f} cents average).")
-    unsteady = [x for x in res["moments"] if x["type"] == "unsteady"]
+    unsteady = [x for x in res["moments"] if x["type"] == "unsteady" or x.get("wobble")]
     if unsteady:
         times = ", ".join(_fmt_time(x["time"]) for x in unsteady[:3])
         improve.append(f"Let notes settle before moving on at {times}.")
